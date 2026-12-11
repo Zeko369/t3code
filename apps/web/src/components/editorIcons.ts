@@ -1,5 +1,5 @@
 import type { EditorId } from "@t3tools/contracts";
-import { FolderClosedIcon, TerminalIcon } from "lucide-react";
+import { FolderClosedIcon } from "lucide-react";
 
 import { isMacPlatform, isWindowsPlatform } from "~/lib/utils";
 import {
@@ -10,6 +10,7 @@ import {
   FinderIcon,
   type Icon,
   KiroIcon,
+  RexIcon,
   TraeIcon,
   VisualStudioCode,
   VisualStudioCodeInsiders,
@@ -155,9 +156,9 @@ export function editorIconOptions(platform: string): ReadonlyArray<EditorIconOpt
       kind: isMacPlatform(platform) || isWindowsPlatform(platform) ? "brand" : "generic",
     },
     {
-      Icon: TerminalIcon,
+      Icon: RexIcon,
       value: "rex",
-      kind: "generic",
+      kind: "brand",
     },
   ];
 }

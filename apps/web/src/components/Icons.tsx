@@ -1,4 +1,5 @@
 import React, { type SVGProps, useId } from "react";
+import rexAppIconUrl from "~/assets/rex-app-icon.png?inline";
 import { cn } from "~/lib/utils";
 export type Icon = React.FC<SVGProps<SVGSVGElement>>;
 
@@ -22,6 +23,12 @@ export const FinderIcon: Icon = (props) => (
       strokeWidth="1.5"
       strokeLinecap="round"
     />
+  </svg>
+);
+
+export const RexIcon: Icon = (props) => (
+  <svg viewBox="0 0 32 32" fill="none" {...props}>
+    <image href={rexAppIconUrl} width="32" height="32" />
   </svg>
 );
 
