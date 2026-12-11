@@ -24947,5 +24947,7 @@
   "906ff163a619191c": "Użyj zamiast tego kodu parowania",
   "fd57ce952a2aa416": "opcjonalnie",
   "22061727f95c9104": "Skrypt warunku",
-  "b751a2090c6d9411": "Uruchamia się przed każdym zaplanowanym uruchomieniem. Agent startuje tylko, gdy skrypt zakończy się kodem 0."
+  "b751a2090c6d9411": "Uruchamia się przed każdym zaplanowanym uruchomieniem. Agent startuje tylko, gdy skrypt zakończy się kodem 0.",
+  "f7300b73f79fcf1d": "Otwórz w Rex",
+  "95a0d0e03240ad98": "Nowa karta w ostatniej sesji"
 }

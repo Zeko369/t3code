@@ -2,9 +2,11 @@ import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as NodePath from "@effect/platform-node/NodePath";
 import {
   EDITORS,
+  DEFAULT_REX_OPEN_MODE,
   ExternalLauncherError,
   ExternalLauncherBrowserSpawnError,
   ExternalLauncherCommandNotFoundError,
+  ExternalLauncherDirectoryRequiredError,
   ExternalLauncherEditorSpawnError,
   ExternalLauncherRevealTargetMissingError,
   ExternalLauncherUnknownEditorError,
@@ -15,7 +17,7 @@ import {
   type LaunchEditorInput,
 } from "@t3tools/contracts";
 import { stripAppImageRuntimeEnv } from "@t3tools/shared/appImageRuntimeEnv";
-import { resolveEditorCommand } from "@t3tools/shared/editor";
+import { resolveEditorCommand, rexAppleScriptArgs } from "@t3tools/shared/editor";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { isCommandAvailable, resolveSpawnCommand } from "@t3tools/shared/shell";
 import * as Config from "effect/Config";
@@ -149,6 +151,7 @@ function resolveCommandEditorArgs(
   projectRoot: string | undefined,
   position: LaunchEditorInput["position"],
 ): ReadonlyArray<string> {
+  if (editor.launchStyle === "folder") return [target];
   const parsedTarget =
     position === undefined
       ? parseTargetPathAndPosition(target)
@@ -583,18 +586,39 @@ const resolveEditorLaunch = Effect.fn("resolveEditorLaunch")(function* (
     }
     const { command, baseArgs } = resolved.value;
     const isDirectory =
-      editorDef.launchStyle === "goto" &&
+      (editorDef.launchStyle === "goto" || editorDef.launchStyle === "folder") &&
       (yield* (yield* FileSystem.FileSystem).stat(target).pipe(
         Effect.map((info) => info.type === "Directory"),
         Effect.orElseSucceed(() => false),
       ));
+    if (editorDef.launchStyle === "folder" && !isDirectory) {
+      return yield* new ExternalLauncherDirectoryRequiredError({ editor: editorDef.id, target });
+    }
+    const launchTarget =
+      editorDef.launchStyle === "folder" ? (yield* Path.Path).resolve(target) : target;
+    if (editorDef.id === "rex" && (input.rexOpenMode ?? DEFAULT_REX_OPEN_MODE) === "new-session") {
+      return {
+        editor: editorDef.id,
+        target,
+        command: "/usr/bin/osascript",
+        args: rexAppleScriptArgs(launchTarget),
+        waitForExit: true,
+      };
+    }
     return {
       editor: editorDef.id,
       target: input.cwd,
       command,
+      waitForExit: editorDef.launchStyle === "folder",
       args: [
         ...baseArgs,
-        ...resolveCommandEditorArgs(editorDef, target, isDirectory, input.projectRoot, position),
+        ...resolveCommandEditorArgs(
+          editorDef,
+          launchTarget,
+          isDirectory,
+          input.projectRoot,
+          position,
+        ),
       ],
     };
   }

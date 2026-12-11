@@ -36,8 +36,10 @@ import * as DesktopIpc from "../DesktopIpc.ts";
 import {
   getLocalEnvironmentBootstraps,
   installRelayTelemetryEnabled,
+  openRemoteRex,
   pickFolder,
   probeRemoteEditors,
+  probeRemoteRex,
   readMedia,
   syncHtmlFullscreen,
   toLocalBackendPath,
@@ -480,4 +482,59 @@ it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
       assert.include(editors, "vscode");
       assert.include(editors, "webstorm");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32")(
+  "offers Rex only for an unambiguous saved SSH host",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-rex-hosts-" });
+      const app = path.join(home, "Applications", "Rex.app", "Contents");
+      const scriptingDefinition = path.join(app, "Resources", "Rex.sdef");
+      const cli = path.join(app, "Helpers", "Rex Server.rex", "Contents", "MacOS", "rex");
+      yield* fs.makeDirectory(path.dirname(scriptingDefinition), { recursive: true });
+      yield* fs.writeFileString(scriptingDefinition, "");
+      yield* fs.makeDirectory(path.dirname(cli), { recursive: true });
+      yield* fs.writeFileString(
+        cli,
+        `#!/bin/sh
+cat <<'HOSTS'
+{"hosts":[
+  {"host":{"label":"Dev","endpoints":["https://dev-rex.example.test"]}},
+  {"host":{"label":"Staging","endpoints":["https://shared.example.test"]}},
+  {"host":{"label":"QA","endpoints":["https://shared.example.test:7297"]}}
+]}
+HOSTS
+`,
+      );
+      yield* fs.chmod(cli, 0o755);
+      const target = { alias: "me@dev", hostname: "dev.internal", username: "me", port: null };
+      const withHome = Effect.provideService(HostProcess.HomeDirectory, home);
+      assert.isTrue(yield* probeRemoteRex.handler(target).pipe(withHome));
+      assert.isTrue(
+        yield* probeRemoteRex
+          .handler({ ...target, alias: "other", hostname: "dev-rex.example.test" })
+          .pipe(withHome),
+      );
+      assert.isFalse(
+        yield* probeRemoteRex
+          .handler({ ...target, alias: "other", hostname: "shared.example.test" })
+          .pipe(withHome),
+      );
+      assert.isFalse(
+        yield* openRemoteRex
+          .handler({
+            target: { ...target, alias: "unconfigured" },
+            folder: "/work/repo",
+            mode: "new-session",
+          })
+          .pipe(withHome),
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(NodeServices.layer),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    ),
 );

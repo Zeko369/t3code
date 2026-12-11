@@ -1,5 +1,5 @@
 import type { EditorId } from "@t3tools/contracts";
-import { FolderClosedIcon } from "lucide-react";
+import { FolderClosedIcon, TerminalIcon } from "lucide-react";
 
 import { isMacPlatform, isWindowsPlatform } from "~/lib/utils";
 import {
@@ -153,6 +153,11 @@ export function editorIconOptions(platform: string): ReadonlyArray<EditorIconOpt
           : FolderClosedIcon,
       value: "file-manager",
       kind: isMacPlatform(platform) || isWindowsPlatform(platform) ? "brand" : "generic",
+    },
+    {
+      Icon: TerminalIcon,
+      value: "rex",
+      kind: "generic",
     },
   ];
 }

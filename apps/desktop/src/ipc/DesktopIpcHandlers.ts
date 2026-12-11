@@ -61,6 +61,8 @@ import {
   checkSystemPermission,
   pasteAsText,
   probeRemoteEditors,
+  probeRemoteRex,
+  openRemoteRex,
   revealWindow,
   allowThreadPopout,
   revealThreadPopout,
@@ -189,6 +191,8 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(revealThreadPopout);
   yield* ipc.handle(syncHtmlFullscreen);
   yield* ipc.handle(probeRemoteEditors);
+  yield* ipc.handle(probeRemoteRex);
+  yield* ipc.handle(openRemoteRex);
   yield* ipc.handle(getUpdateState);
   yield* ipc.handle(setUpdateChannel);
   yield* ipc.handle(downloadUpdate);

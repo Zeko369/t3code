@@ -1,4 +1,4 @@
-import type { EDITORS } from "@t3tools/contracts";
+import type { EDITORS, RexOpenMode } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -10,6 +10,51 @@ import * as HostProcess from "./HostProcess.ts";
 import { isCommandAvailable, resolveCommandPath, resolveCommandPaths } from "./shell.ts";
 
 type Editor = (typeof EDITORS)[number];
+
+const REX_APPLE_EVENTS = {
+  localSession: `tell application id "com.superlogical.rex" to «event RexSNewS» given «class RxAt»:(item 1 of argv)`,
+  remoteSession: `tell application id "com.superlogical.rex" to «event RexSNewS» given «class RxOn»:(item 2 of argv), «class RxAt»:(item 1 of argv)`,
+  remoteTab: `set folderPath to item 1 of argv
+set hostName to item 2 of argv
+tell application id "com.superlogical.rex"
+  set activeSession to «class RxCS»
+  if activeSession is not missing value then
+    if «class RxRm» of activeSession and «class RxHN» of activeSession is hostName then
+      return «event RexSRunC» "exec \\"$SHELL\\" -il" given «class RxIn»:activeSession, «class RxAt»:folderPath
+    end if
+  end if
+  return «event RexSNewS» given «class RxOn»:hostName, «class RxAt»:folderPath
+end tell`,
+};
+
+// Use Rex's scripting event codes so osascript can compile without loading the app's terminology.
+export function rexAppleScriptArgs(
+  folder: string,
+  host?: { readonly label: string; readonly mode: RexOpenMode },
+): ReadonlyArray<string> {
+  const script =
+    host === undefined
+      ? REX_APPLE_EVENTS.localSession
+      : host.mode === "new-tab"
+        ? REX_APPLE_EVENTS.remoteTab
+        : REX_APPLE_EVENTS.remoteSession;
+  return ["-e", `on run argv\n${script}\nend run`, "--", folder, ...(host ? [host.label] : [])];
+}
+
+export const resolveRexApp = Effect.fn("editor.resolveRexApp")(function* (
+  home: string | undefined,
+) {
+  if ((yield* HostProcess.Platform) !== "darwin") return null;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const roots = [...(home ? [path.join(home, "Applications")] : []), "/Applications"];
+  for (const root of roots) {
+    const app = path.join(root, "Rex.app");
+    const scriptingDefinition = path.join(app, "Contents/Resources/Rex.sdef");
+    if (yield* fs.exists(scriptingDefinition).pipe(Effect.orElseSucceed(() => false))) return app;
+  }
+  return null;
+});
 
 // The nearest Zed folder identifies the channel, even below a user named zedpreview.
 const isPrereleaseZedPath = (filePath: string) => {
@@ -94,8 +139,18 @@ const resolveJetBrainsWindowsLauncher = Effect.fn("editor.resolveJetBrainsWindow
 export const resolveEditorCommand = Effect.fn("editor.resolveEditorCommand")(function* (
   editor: Editor,
   env: NodeJS.ProcessEnv,
-) {
+): Effect.fn.Return<
+  Option.Option<{ command: string; baseArgs: ReadonlyArray<string> }>,
+  never,
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+> {
   if (editor.commands === null) return Option.none();
+  if (editor.id === "rex") {
+    const app = yield* resolveRexApp(env.HOME);
+    return app === null
+      ? Option.none()
+      : Option.some({ command: editor.commands[0], baseArgs: ["-a", app] });
+  }
   const baseArgs = "baseArgs" in editor ? editor.baseArgs : [];
   const platform = yield* HostProcess.Platform;
   // Prefer Zed's macOS bundle because OpenZFS also installs a zed executable.

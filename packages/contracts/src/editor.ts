@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { PositiveInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
-export const EditorLaunchStyle = Schema.Literals(["direct-path", "goto", "line-column"]);
+export const EditorLaunchStyle = Schema.Literals(["direct-path", "goto", "line-column", "folder"]);
 export type EditorLaunchStyle = typeof EditorLaunchStyle.Type;
 
 type EditorDefinition = {
@@ -147,13 +147,21 @@ export const EDITORS = [
   },
   { id: "file-manager", label: "File Manager", commands: null, launchStyle: "direct-path" },
   { id: "devin", label: "Devin", commands: ["devin-desktop"], launchStyle: "goto" },
+  { id: "rex", label: "Rex", commands: ["/usr/bin/open"], launchStyle: "folder" },
 ] as const satisfies ReadonlyArray<EditorDefinition>;
 
 export const EditorId = Schema.Literals(EDITORS.map((e) => e.id));
 export type EditorId = typeof EditorId.Type;
 
+export const editorSupportsFiles = (id: EditorId): boolean =>
+  EDITORS.find((editor) => editor.id === id)?.launchStyle !== "folder";
+
 export const FileManagerRevealKind = Schema.Literals(["finder", "file-explorer", "files"]);
 export type FileManagerRevealKind = typeof FileManagerRevealKind.Type;
+
+export const RexOpenMode = Schema.Literals(["new-session", "new-tab"]);
+export type RexOpenMode = typeof RexOpenMode.Type;
+export const DEFAULT_REX_OPEN_MODE = "new-session" satisfies RexOpenMode;
 
 export const LaunchEditorInput = Schema.Struct({
   /** Untrimmed: file names may start or end with spaces. */
@@ -170,6 +178,7 @@ export const LaunchEditorInput = Schema.Struct({
   projectRoot: Schema.optional(TrimmedNonEmptyString),
   /** Only for file-manager; requires the server's shellRevealInFileManager capability. */
   reveal: Schema.optional(Schema.Boolean),
+  rexOpenMode: Schema.optionalKey(RexOpenMode),
 });
 export type LaunchEditorInput = typeof LaunchEditorInput.Type;
 
@@ -320,6 +329,18 @@ export class ExternalLauncherRevealTargetMissingError extends Schema.TaggedError
   }
 }
 
+export class ExternalLauncherDirectoryRequiredError extends Schema.TaggedError<ExternalLauncherDirectoryRequiredError>()(
+  "ExternalLauncherDirectoryRequiredError",
+  {
+    editor: EditorId,
+    target: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `No folder exists at ${this.target}`;
+  }
+}
+
 const ExternalLauncherSpawnFields = {
   command: Schema.String,
   args: Schema.Array(Schema.String),
@@ -357,6 +378,7 @@ export const ExternalLauncherError = Schema.Union([
   ExternalLauncherCommandNotFoundError,
   ExternalLauncherUnsupportedTargetError,
   ExternalLauncherRevealTargetMissingError,
+  ExternalLauncherDirectoryRequiredError,
   ExternalLauncherBrowserSpawnError,
   ExternalLauncherEditorSpawnError,
 ]);

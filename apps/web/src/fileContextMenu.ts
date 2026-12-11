@@ -2,6 +2,7 @@ import {
   AuthOrchestrationOperateScope,
   buildRemoteOpenUrl,
   EDITORS,
+  editorSupportsFiles,
   type ContextMenuItem,
   type EditorId,
   type EnvironmentId,
@@ -15,9 +16,11 @@ import {
   revealInFileExplorerLabelForOs,
 } from "~/components/preview/fileExplorerLabel";
 import { useEditorMenuIcons } from "./editorMenuIcons";
+import { getClientSettings } from "./hooks/useSettings";
 import { readLocalApi } from "./localApi";
 import {
   openRemoteEditorUrl,
+  openRemoteRexFolder,
   useRemoteCapableEditors,
   useRemoteOpenResolution,
 } from "./remoteOpen";
@@ -72,6 +75,7 @@ export interface FileContextMenuCapabilities {
 
 function buildFileContextMenuItems(input: {
   readonly hasAbsolutePath: boolean;
+  readonly isDirectory: boolean;
   readonly capabilities: FileContextMenuCapabilities;
   readonly editorIcons: ReadonlyMap<EditorId, string>;
   readonly resolve: MessageResolver;
@@ -92,7 +96,9 @@ function buildFileContextMenuItems(input: {
       icon: "folder-tree",
     });
   }
-  const editorIds = input.capabilities.editorIds.filter((id) => id !== "file-manager");
+  const editorIds = input.capabilities.editorIds.filter(
+    (id) => id !== "file-manager" && (input.isDirectory || editorSupportsFiles(id)),
+  );
   if (editorIds.length > 0) {
     items.push({
       id: "open-with",
@@ -116,12 +122,12 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
   const resolve = useMessages();
 
   const remoteOpen = useRemoteOpenResolution(environmentId);
-  const remoteCapableEditors = useRemoteCapableEditors();
   const mode = environmentId !== null && remoteOpen.isResolved ? remoteOpen.state.mode : null;
   // Shell actions run on the server host, which is the viewer's machine only in local-exec.
   const canOperateHost = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const isLocalExec = mode === "local-exec" && canOperateHost;
   const remoteHost = remoteOpen.state.mode === "remote-links" ? remoteOpen.state.host : null;
+  const remoteCapableEditors = useRemoteCapableEditors(remoteHost ?? undefined);
 
   const availableEditors = isLocalExec
     ? (serverConfig?.availableEditors ?? [])
@@ -161,8 +167,13 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
     if (action === "open" && !capabilities.canOpenDefault) return;
     if (reveal && capabilities.revealLabel === undefined) return;
     if (action !== "open" && !reveal && !capabilities.editorIds.includes(editor)) return;
+    if (target.isDirectory !== true && !editorSupportsFiles(editor)) return;
 
     if (remoteHost !== null) {
+      if (editor === "rex") {
+        await openRemoteRexFolder(remoteHost, absolutePath);
+        return;
+      }
       const url = buildRemoteOpenUrl({
         editor,
         ...remoteHost,
@@ -180,7 +191,13 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
 
     const result = await openInEditor({
       environmentId,
-      input: { cwd: absolutePath, editor, position: {}, ...(reveal ? { reveal: true } : {}) },
+      input: {
+        cwd: absolutePath,
+        editor,
+        position: {},
+        ...(reveal ? { reveal: true } : {}),
+        ...(editor === "rex" ? { rexOpenMode: getClientSettings().rexOpenMode } : {}),
+      },
     });
     if (result._tag !== "Failure") return;
     toastManager.add({
@@ -203,6 +220,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
     const api = readLocalApi();
     const items = buildFileContextMenuItems({
       hasAbsolutePath: resolveFileContextMenuAbsolutePath(target) !== null,
+      isDirectory: target.isDirectory === true,
       capabilities,
       editorIcons,
       resolve,
@@ -217,6 +235,7 @@ export function useFileContextMenu(environmentId: EnvironmentId | null) {
     buildItems: (target: FileContextMenuTarget) =>
       buildFileContextMenuItems({
         hasAbsolutePath: resolveFileContextMenuAbsolutePath(target) !== null,
+        isDirectory: target.isDirectory === true,
         capabilities,
         editorIcons,
         resolve,

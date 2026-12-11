@@ -2,6 +2,7 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import {
   AuthOrchestrationOperateScope,
   buildRemoteOpenUrl,
+  editorSupportsFiles,
   EditorId,
   type EnvironmentId,
   type ResolvedKeybindingsConfig,
@@ -12,11 +13,13 @@ import { BackgroundThreadContext } from "./backgroundThread";
 import { shortcutLabelForCommand } from "../../keybindings";
 import type { FileManagerAction } from "./OpenInPicker.logic";
 import { OPEN_FAVORITE_EDITOR_ATTRIBUTE } from "./OpenInPickerShortcut";
+import { getClientSettings } from "~/hooks/useSettings";
 import { usePreferredEditor } from "../../editorPreferences";
 import { editorLabelForPlatform } from "../../editorLabels";
 import type { MessageResolver } from "../../i18n/messages";
 import {
   openRemoteEditorUrl,
+  openRemoteRexFolder,
   useRemoteCapableEditors,
   useRemoteOpenHint,
   useRemoteOpenState,
@@ -106,11 +109,17 @@ export const OpenInPicker = memo(function OpenInPicker({
   const isHostEditorDenied = remote.mode === "local-exec" && !canOperateHost;
   const canOpenEditor = remote.mode !== "remote-unavailable" && !isHostEditorDenied;
   const [menuOpen, setMenuOpen] = useComposerMenuState(isHostEditorDenied);
-  const remoteCapableEditors = useRemoteCapableEditors();
+  const remoteCapableEditors = useRemoteCapableEditors(
+    remote.mode === "remote-links" ? remote.host : undefined,
+  );
   const [remoteHintSeen, markRemoteHintSeen] = useRemoteOpenHint();
   const environmentLabel = useEnvironment(environmentId)?.label ?? null;
   // Remote editors run on the viewing machine; only desktop can probe that PATH.
-  const effectiveEditors = remote.mode === "local-exec" ? availableEditors : remoteCapableEditors;
+  const installedEditors = remote.mode === "local-exec" ? availableEditors : remoteCapableEditors;
+  const effectiveEditors =
+    openInCwdIsFile || fileManagerAction !== "open"
+      ? installedEditors.filter(editorSupportsFiles)
+      : installedEditors;
   const [preferredEditor, setPreferredEditor] = usePreferredEditor(effectiveEditors);
   const isEditorUnavailable = (editor: EditorId | null) =>
     editor === "file-manager" && fileManagerAction === "unavailable";
@@ -118,7 +127,7 @@ export const OpenInPicker = memo(function OpenInPicker({
   const openInEditor = async (editorId: EditorId | null): Promise<boolean> => {
     if (!openInCwd) return false;
     const editor = editorId ?? preferredEditor;
-    if (!editor || isEditorUnavailable(editor)) return false;
+    if (!editor || !effectiveEditors.includes(editor) || isEditorUnavailable(editor)) return false;
     if (remote.mode === "remote-unavailable") return false;
     if (remote.mode === "remote-links") {
       const url = buildRemoteOpenUrl({
@@ -127,10 +136,12 @@ export const OpenInPicker = memo(function OpenInPicker({
         absolutePath: openInCwd,
         isFile: openInCwdIsFile,
       });
-      if (url === undefined) return false;
       // Only record hint-seen/preferred when the shell actually accepted
       // the URL (an older desktop build can refuse the editor scheme).
-      const opened = await openRemoteEditorUrl(url);
+      const opened =
+        editor === "rex"
+          ? await openRemoteRexFolder(remote.host, openInCwd)
+          : url !== undefined && (await openRemoteEditorUrl(url));
       if (!opened) return false;
       markRemoteHintSeen();
       setPreferredEditor(editor);
@@ -143,6 +154,7 @@ export const OpenInPicker = memo(function OpenInPicker({
         cwd: openInCwd,
         editor,
         position: {},
+        ...(editor === "rex" ? { rexOpenMode: getClientSettings().rexOpenMode } : {}),
         ...(fileManagerAction === "reveal" && editor === "file-manager" ? { reveal: true } : {}),
       },
     });

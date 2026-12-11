@@ -1,6 +1,7 @@
 import {
   AuthOrchestrationOperateScope,
   EDITORS,
+  editorSupportsFiles,
   EditorId,
   EnvironmentAuthorizationError,
   EnvironmentId,
@@ -71,9 +72,11 @@ function resolveAndPersistPreferredEditor(availableEditors: readonly EditorId[])
   } catch (error) {
     console.warn("Could not read the preferred editor.", error);
   }
-  if (stored && availableEditorIds.has(stored)) return stored;
-  const editor = EDITORS.find((editor) => availableEditorIds.has(editor.id))?.id ?? null;
-  if (editor) {
+  if (stored && editorSupportsFiles(stored) && availableEditorIds.has(stored)) return stored;
+  const editor =
+    EDITORS.find((editor) => editorSupportsFiles(editor.id) && availableEditorIds.has(editor.id))
+      ?.id ?? null;
+  if (editor && (stored === null || editorSupportsFiles(stored))) {
     try {
       setLocalStorageItem(LAST_EDITOR_KEY, editor, EditorId);
     } catch (error) {

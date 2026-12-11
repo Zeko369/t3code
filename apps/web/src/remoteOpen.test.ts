@@ -75,7 +75,14 @@ describe("resolveRemoteOpenState", () => {
       ],
       hostEnvironmentId: null,
     });
-    expect(state).toEqual({ mode: "remote-links", host: { kind: "ssh-alias", host: "sol" } });
+    expect(state).toEqual({
+      mode: "remote-links",
+      host: {
+        kind: "ssh-alias",
+        host: "sol",
+        sshTarget: { alias: "sol", hostname: "sol.tail1234.ts.net", username: null, port: null },
+      },
+    });
     if (state.mode !== "remote-links") throw new Error("Expected a remote link");
     expect(
       buildRemoteOpenUrl({ editor: "vscode", ...state.host, absolutePath: "/work/project" }),

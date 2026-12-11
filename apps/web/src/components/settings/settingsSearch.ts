@@ -1032,6 +1032,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("Confirmations"), msg("ask before thread chat history")],
   },
   {
+    id: "rex-open-mode",
+    title: msg("Open in Rex"),
+    to: "/settings/general",
+    macOnly: true,
+    searchTerms: [msg("Terminal"), msg("New session"), msg("New tab in last session")],
+  },
+  {
     id: "terminal-close-confirmation",
     title: msg("Terminal close confirmation"),
     to: "/settings/general",

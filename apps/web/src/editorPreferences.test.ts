@@ -88,3 +88,11 @@ it("opens a saved Devin preference", async () => {
     input: { cwd: "/work", editor: "devin" },
   });
 });
+
+it("uses a file editor without replacing the saved Rex folder preference", async () => {
+  state.allowed.add(secondary);
+  state.getPreference.mockReturnValue("rex");
+  const open = useOpenInPreferredEditor(secondary, ["vscode", "rex"]);
+  expect(await open("/work/readme.md")).toMatchObject({ _tag: "Success", value: "vscode" });
+  expect(state.setPreference).not.toHaveBeenCalled();
+});
