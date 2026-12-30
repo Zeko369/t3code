@@ -973,6 +973,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.mark-unread":
     case "thread.metadata.update":
     case "thread.pull-request.merge-settlement":
+    case "thread.side-chat.promote":
     case "thread.pull-request.link":
     case "thread.pull-request.unlink":
     case "thread.pull-request-link.sync":
@@ -15853,6 +15854,52 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     return null;
   });
 
+  const promoteSideChat = Effect.fn("orchestrationV2.dispatch.promoteSideChat")(function* (
+    command: Extract<OrchestrationV2ServerCommand, { readonly type: "thread.side-chat.promote" }>,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    const projection = yield* loadProjectionForCommand(command, ["runs", "contextTransfers"]);
+    const { thread, runs } = projection;
+    if (thread.deletedAt !== null || thread.archivedAt !== null) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "This side chat is archived or deleted.",
+      });
+    }
+    if (thread.lineage.sideChat !== true) return;
+    yield* refuseMovedThread(command, thread.handoff);
+    if (
+      runs.length === 0 ||
+      runs.some((run) => isActiveRun(run) || run.status === "queued") ||
+      pendingForkTransferForThread(projection) !== undefined
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: "Send a message and wait for the side chat to finish before making it standalone.",
+      });
+    }
+
+    const now = yield* DateTime.now;
+    yield* emit(
+      events,
+      command,
+    )({
+      type: "thread.metadata-updated",
+      threadId: thread.id,
+      providerInstanceId: thread.providerInstanceId,
+      occurredAt: now,
+      payload: {
+        ...thread,
+        lineage: { ...thread.lineage, sideChat: false },
+        // Keep the relationship for provenance without inheriting the parent's timeline.
+        forkedFrom: null,
+        updatedAt: now,
+      },
+    });
+  });
+
   const preparedRunState = (
     command: Extract<
       OrchestrationV2Command,
@@ -20371,6 +20418,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         break;
       }
+      case "thread.side-chat.promote":
+        yield* promoteSideChat(command, events);
+        break;
       case "thread.pull-request-watch.checks-reopen":
         yield* dispatchThreadMutation(command, events, effects);
         break;
@@ -20838,6 +20888,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           // Closing a share again, or after it ended, is not an error.
           command.type === "thread.guest-share.close" ||
           command.type === "queued-run.reorder" ||
+          command.type === "thread.side-chat.promote" ||
           // A group the thread already has changes nothing; a launch claims its command id this way.
           command.type === "thread.group.set" ||
           (command.type === "thread.delete" && command.onlyIfUnused === true),
@@ -21314,6 +21365,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const locked = threadDispatch.withLock(command.sourceThreadId, dispatch);
       // A deleted source keeps its files only for its live forks, so none may be deleted meanwhile.
       return yield* command.sideChat === true ? locked : threadDispatch.withDeletionLock(locked);
+    }
+    if (command.type === "thread.side-chat.promote") {
+      const thread = yield* findThread(command.threadId);
+      const parentId = thread?.lineage.sideChat === true ? thread.lineage.parentThreadId : null;
+      return yield* parentId === null ? dispatch : threadDispatch.withLock(parentId, dispatch);
     }
     if (
       command.type === "thread.delete" ||

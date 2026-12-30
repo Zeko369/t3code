@@ -1,5 +1,22 @@
-import type { OrchestrationV2AppThread } from "@t3tools/contracts/orchestrationV2";
+import {
+  isLiveSubagentShell,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts/orchestrationV2";
 import type { SideThreadOpenTarget } from "@t3tools/contracts/settings";
+
+export function sideChatCanBePromoted(thread: OrchestrationV2ThreadShell): boolean {
+  return (
+    thread.lineage.sideChat === true &&
+    thread.archivedAt === null &&
+    thread.deletedAt === null &&
+    thread.handoff?.state !== "departing" &&
+    thread.handoff?.state !== "departed" &&
+    thread.latestRunId !== null &&
+    thread.status !== "queued" &&
+    !isLiveSubagentShell(thread)
+  );
+}
 
 /**
  * A thread that opens beside the one you are in. `linked` lives on a linked environment this client

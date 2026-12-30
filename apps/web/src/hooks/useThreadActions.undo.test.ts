@@ -131,7 +131,7 @@ function currentUndo() {
 beforeEach(() => {
   vi.useFakeTimers();
   for (const command of Object.values(commands)) {
-    command.mockReset().mockResolvedValue({ _tag: "Success", value: undefined });
+    command.mockReset().mockResolvedValue({ _tag: "Success", value: { sequence: 1 } });
   }
   router.navigate.mockClear();
   router.state.location.href = "/";
@@ -251,7 +251,7 @@ describe("delete navigation", () => {
       };
       commands.delete.mockImplementation(async () => {
         for (const listener of router.history.listeners) listener({ action: { type } });
-        return { _tag: "Success", value: undefined };
+        return { _tag: "Success", value: { sequence: 1 } };
       });
       expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
       expect(router.navigate).toHaveBeenCalledTimes(fallsBack ? 1 : 0);

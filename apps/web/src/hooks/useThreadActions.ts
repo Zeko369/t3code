@@ -582,12 +582,15 @@ export function useThreadActions() {
         input: { threadId: target.threadId },
       });
       if (result._tag === "Success") {
+        const deleted = result.value.deletedThreadIds;
         for (const ref of [
           target,
           ...threads
             .filter(
               (entry) =>
-                entry.lineage.sideChat === true && entry.lineage.parentThreadId === target.threadId,
+                entry.lineage.sideChat === true &&
+                entry.lineage.parentThreadId === target.threadId &&
+                (deleted === undefined || deleted.includes(entry.id)),
             )
             .map((entry) => scopeThreadRef(target.environmentId, entry.id)),
         ]) {
@@ -799,6 +802,12 @@ export function useThreadActions() {
     if (deleteResult._tag === "Failure") {
       return deleteResult;
     }
+    // A side chat made standalone while the confirmation was open survives its parent.
+    const reportedDeletions = deleteResult.value.deletedThreadIds;
+    if (reportedDeletions !== undefined) {
+      const deleted = new Set([...reportedDeletions, ...(deletedIds ?? [])]);
+      for (const id of removedIds) if (!deleted.has(id)) removedIds.delete(id);
+    }
     expireThreadUndos(threadRef, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
     refreshArchivedThreadsForEnvironment(threadRef.environmentId);
     releaseComposerDraftUploads(threadRef);
@@ -809,6 +818,7 @@ export function useThreadActions() {
       if (
         entry.lineage.sideChat !== true ||
         entry.lineage.parentThreadId !== threadRef.threadId ||
+        !removedIds.has(entry.id) ||
         cleanedSideChats.has(entry.id)
       ) {
         continue;

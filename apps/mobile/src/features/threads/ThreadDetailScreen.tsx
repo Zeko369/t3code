@@ -2123,6 +2123,7 @@ function ThreadDetailBody(
                     />
                     {props.sideChats?.length ? (
                       <ThreadSideChatsRow
+                        environmentId={props.environmentId}
                         sideChats={props.sideChats}
                         onClose={props.onCloseSideChats}
                       />

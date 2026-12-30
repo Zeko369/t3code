@@ -46,6 +46,7 @@ import * as DateTime from "effect/DateTime";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowRightIcon,
+  ArrowUpRightIcon,
   BotIcon,
   ChevronDownIcon,
   CornerLeftUpIcon,
@@ -63,7 +64,10 @@ import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { buildThreadRouteParams } from "../../threadRoutes";
-import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
+import {
+  sideChatCanBePromoted,
+  type SideThreadOpenIntent,
+} from "@t3tools/client-runtime/side-thread";
 import { readLinkedThreadOpen, useLinkedThreadOpener } from "../../state/linkedThreadView";
 import {
   useProjects,
@@ -100,6 +104,7 @@ import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { requestWorkspaceFocus } from "../../lib/workspaceFocus";
+import { usePromoteSideChat } from "../../hooks/usePromoteSideChat";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
 import {
   rightPanelHostRef,
@@ -562,6 +567,9 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   const relationshipShells = useThreadRelationshipShells(ref);
   const threadHasSubagents = useThreadHasSubagents(ref);
   const childShellsComplete = useSubagentChildShellsComplete(ref);
+  const currentShell = relationshipShells.find((thread) => thread.id === props.threadId);
+  const promotion = usePromoteSideChat(ref);
+  const showPromotion = promotion.available && currentShell?.lineage.sideChat === true;
   const hiddenKeys = useHiddenThreadKeys();
   const hidingAnywhere = useAnyEnvironmentHiding();
   const allProjects = useProjects();
@@ -571,7 +579,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   )?.snapshot.threads;
   const currentThread =
     projection?.thread ??
-    relationshipShells.find((thread) => thread.id === props.threadId) ??
+    currentShell ??
     archivedShells?.find((thread) => thread.id === props.threadId);
   const parentThreadId =
     currentThread?.forkedFrom?.type === "run"
@@ -842,7 +850,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
   const sideChatsVisible = props.showSideChats && sideChats.length > 0;
   const runningSideChats = sideChats.filter(({ edge }) => edge.status === "running").length;
 
-  if (!lineageVisible && !sideChatsVisible) {
+  if (!lineageVisible && !sideChatsVisible && !showPromotion) {
     return null;
   }
 
@@ -1229,7 +1237,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
 
   return (
     <TooltipProvider>
-      {lineageVisible ? (
+      {lineageVisible || showPromotion ? (
         <ThreadDetailsSection
           headingId="thread-details-lineage-heading"
           title={
@@ -1242,6 +1250,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
             hasSubagents ||
             runningCount > 0 ||
             canDetach ||
+            showPromotion ||
             related.length > 0 ||
             active.length > 0 ||
             remoteActive.length > 0 ||
@@ -1249,7 +1258,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
           }
           data-thread-relationships-panel
           actions={
-            hasSubagents || canDetach ? (
+            hasSubagents || canDetach || showPromotion ? (
               <div className="flex items-center gap-0.5">
                 {hasSubagents ? (
                   <SharedTooltipTrigger
@@ -1270,7 +1279,7 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
                     <PanelRightIcon className="size-3.5" />
                   </SharedTooltipTrigger>
                 ) : null}
-                {canDetach ? (
+                {canDetach || showPromotion ? (
                   <Menu>
                     <MenuTrigger
                       render={
@@ -1279,17 +1288,28 @@ export const ThreadRelationshipsPanel = memo(function ThreadRelationshipsPanel(p
                           variant="ghost"
                           part="icon"
                           aria-label={gt`More thread actions`}
-                          disabled={busyAction !== null}
+                          disabled={busyAction !== null || promotion.pending}
                         />
                       }
                     >
                       <MoreHorizontalIcon className="size-3.5" />
                     </MenuTrigger>
                     <MenuPopup align="end" className="min-w-60 max-w-(--available-width)">
-                      <MenuItem onClick={() => void detach()}>
-                        <UnplugIcon className="size-3.5" />
-                        <T>Disconnect agent session</T>
-                      </MenuItem>
+                      {showPromotion ? (
+                        <MenuItem
+                          disabled={!sideChatCanBePromoted(currentShell)}
+                          onClick={() => void promotion.promote()}
+                        >
+                          <ArrowUpRightIcon className="size-3.5" />
+                          <T>Make standalone</T>
+                        </MenuItem>
+                      ) : null}
+                      {canDetach ? (
+                        <MenuItem onClick={() => void detach()}>
+                          <UnplugIcon className="size-3.5" />
+                          <T>Disconnect agent session</T>
+                        </MenuItem>
+                      ) : null}
                     </MenuPopup>
                   </Menu>
                 ) : null}

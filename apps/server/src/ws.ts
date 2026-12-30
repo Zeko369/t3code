@@ -1325,7 +1325,10 @@ const ORCHESTRATION_READ_WS_RPC_TAGS = [
 ] as const;
 export const OrchestrationReadWsRpcGroup = pickServerWsRpcGroup(ORCHESTRATION_READ_WS_RPC_TAGS);
 
-const ORCHESTRATION_DISPATCH_WS_RPC_TAGS = [ORCHESTRATION_V2_WS_METHODS.dispatchCommand] as const;
+const ORCHESTRATION_DISPATCH_WS_RPC_TAGS = [
+  ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+  ORCHESTRATION_V2_WS_METHODS.promoteSideChat,
+] as const;
 export const OrchestrationDispatchWsRpcGroup = pickServerWsRpcGroup(
   ORCHESTRATION_DISPATCH_WS_RPC_TAGS,
 );
@@ -3273,6 +3276,7 @@ export const layerOrchestrationDispatchWsRpc = (options: {
       const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
       const startup = yield* ServerRuntimeStartup.ServerRuntimeStartup;
       const analytics = yield* AnalyticsService.AnalyticsService;
+      const threadManagement = yield* ThreadManagementService.ThreadManagementService;
       const recordClientCommandAnalytics = (command: OrchestrationV2Command) => {
         const usage = commandFeatureUsage(command);
         return Effect.all(
@@ -3338,7 +3342,16 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                   Effect.tap((result) =>
                     result.replayed ? Effect.void : recordClientCommandAnalytics(command),
                   ),
-                  Effect.map((result) => ({ sequence: result.sequence })),
+                  Effect.map((result) => ({
+                    sequence: result.sequence,
+                    ...(command.type !== "thread.delete"
+                      ? {}
+                      : {
+                          deletedThreadIds: result.storedEvents.flatMap(({ event }) =>
+                            event.type === "thread.deleted" ? [event.threadId] : [],
+                          ),
+                        }),
+                  })),
                   Effect.mapError((cause) => {
                     if (cause._tag === "EnvironmentAuthorizationError") return cause;
                     const detail = userFacingDispatchErrorMessage(cause);
@@ -3355,6 +3368,25 @@ export const layerOrchestrationDispatchWsRpc = (options: {
                 ),
             ),
           ),
+        [ORCHESTRATION_V2_WS_METHODS.promoteSideChat]: (input) =>
+          startup
+            .enqueueCommand(
+              threadManagement.dispatch({ ...input, type: "thread.side-chat.promote" }),
+            )
+            .pipe(
+              Effect.map(({ sequence }) => ({ sequence })),
+              Effect.mapError(
+                (cause) =>
+                  new OrchestrationV2DispatchCommandError({
+                    commandId: input.commandId,
+                    commandType: "thread.side-chat.promote",
+                    message:
+                      userFacingDispatchErrorMessage(cause) ??
+                      "Could not make the side chat standalone.",
+                    cause,
+                  }),
+              ),
+            ),
       });
     }),
   );

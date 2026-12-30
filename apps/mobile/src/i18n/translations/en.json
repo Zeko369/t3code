@@ -2520,6 +2520,8 @@
   "46215f972e430c49": "Guest",
   "6852a074969dc277": "No conversation yet",
   "6b6c65f2ed1d5b86": "Ask the agent to inspect the repo, run a command, or continue the active thread.",
+  "1b51194f899793e5": "Could not make the side chat standalone",
+  "33429b57683e8a27": "Make standalone",
   "f3867dc4375508d8": "Side chats",
   "45c215da3febd92d": "Delete side chat",
   "4cf9f622f256004d": "Workspace folder missing",

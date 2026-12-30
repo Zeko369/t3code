@@ -50,6 +50,7 @@ const state = vi.hoisted(() => ({
     };
   }[],
   worktreeThreadIds: [] as ThreadId[],
+  deletedThreadIds: undefined as ThreadId[] | undefined,
   requests: [] as { action: string; environmentId: string; input: { threadId?: string } }[],
   localEffects: [] as string[],
   confirm: vi.fn<(message: string) => Promise<boolean>>(),
@@ -95,7 +96,12 @@ vi.mock("../state/use-atom-command", () => ({
         return AsyncResult.failure(Cause.fail(new Error("Server denied the request")));
       }
       state.afterRequest?.(action);
-      return AsyncResult.success(undefined);
+      return AsyncResult.success({
+        sequence: 1,
+        ...(action === "delete" && state.deletedThreadIds
+          ? { deletedThreadIds: state.deletedThreadIds }
+          : {}),
+      });
     },
 }));
 vi.mock("../state/use-atom-query-runner", () => ({
@@ -339,6 +345,7 @@ beforeEach(() => {
   state.familyLookupFails = false;
   state.familyThreads = [];
   state.worktreeThreadIds = [];
+  state.deletedThreadIds = undefined;
   state.scopes = new Map([
     [primary, new Set([AuthOrchestrationOperateScope])],
     [secondary, new Set<string>()],
@@ -532,6 +539,26 @@ describe("thread action permissions", () => {
     setThreadDetailsExpanded(sideChatRef, "issues", true);
     await expectWorktreeDelete("removed");
     expect(readThreadDetailsExpanded(sideChatRef, "issues")).toBe(false);
+  });
+
+  it("keeps the worktree and drafts of a side chat made standalone during the confirmation", async () => {
+    const promotedId = ThreadId.make("promoted-side-chat");
+    const deletedId = ThreadId.make("deleted-side-chat");
+    seedWorktreeThread([
+      { id: promotedId, relationship: "fork", sideChat: true },
+      { id: deletedId, relationship: "fork", sideChat: true },
+    ]);
+    // The server reports what it deleted. This client has not seen the promotion yet.
+    state.deletedThreadIds = [target.threadId, deletedId];
+    const promotedRef = scopeThreadRef(secondary, promotedId);
+    const deletedRef = scopeThreadRef(secondary, deletedId);
+    setThreadDetailsExpanded(promotedRef, "issues", true);
+    setThreadDetailsExpanded(deletedRef, "issues", true);
+    expect((await useThreadActions().deleteThread(target))._tag).toBe("Success");
+    expect(state.confirm).toHaveBeenCalledOnce();
+    expect(state.requests.map((request) => request.action)).toEqual(["stopSession", "delete"]);
+    expect(readThreadDetailsExpanded(promotedRef, "issues")).toBe(true);
+    expect(readThreadDetailsExpanded(deletedRef, "issues")).toBe(false);
   });
 
   it("offers to delete the worktree when idle subagents are omitted from the shell, and keeps it if family lookup fails", async () => {

@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
+import { sideChatCanBePromoted, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
 import {
@@ -25,6 +25,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useClosedViewStore } from "../../closedViewStore";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { ComposerHandleContext } from "../../composerHandleContext";
+import { usePromoteSideChat } from "../../hooks/usePromoteSideChat";
 import { useClientSettings } from "../../hooks/useSettings";
 import { releaseComposerDraftUploads } from "../../lib/composerDraftUploads";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
@@ -213,6 +214,7 @@ export default function SideThreadPane(props: {
   const isSideChat = kind === "side-chat";
   // A focused pane stays focusable when its chat comes back, or focus would drop to the page then.
   const [paneFocused, setPaneFocused] = useState(false);
+  const promotion = usePromoteSideChat(threadRef);
   const canOperate = useEnvironmentScope(parentRef.environmentId, AuthOrchestrationOperateScope);
   const canOperateWorkflow = useAtomValue(
     orchestrationEnvironment.stopWorkflow.permissionAtom(parentRef.environmentId),
@@ -396,11 +398,28 @@ export default function SideThreadPane(props: {
             }
             side="bottom"
           />
+          {promotion.available && props.onOpenInMainView ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={
+                promotion.pending ||
+                deleting ||
+                shell === null ||
+                !sideChatCanBePromoted(shell.source)
+              }
+              onClick={async () => {
+                if (await promotion.promote()) props.onOpenInMainView?.();
+              }}
+            >
+              <T>Make standalone</T>
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="icon-xs"
             aria-label={gt`Delete side chat`}
-            disabled={!canOperate || shell === null || deleting}
+            disabled={!canOperate || shell === null || deleting || promotion.pending}
             onClick={() => void deleteSideChat()}
           >
             <Trash2Icon />

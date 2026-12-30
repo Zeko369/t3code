@@ -5,7 +5,10 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts/baseSchemas";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
-import type { OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2ShellSnapshot,
+} from "@t3tools/contracts/orchestrationV2";
 import { WS_METHODS } from "@t3tools/contracts/rpc";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -403,6 +406,10 @@ export function createThreadEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) =>
           `history:${JSON.stringify([environmentId, input.threadId])}`,
       },
+    }),
+    promoteSideChat: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:commands:thread:promote-side-chat",
+      tag: ORCHESTRATION_V2_WS_METHODS.promoteSideChat,
     }),
     uploadFeedback: inThreadOrder(
       createEnvironmentRpcCommand(runtime, {

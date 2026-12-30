@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Provider, Story, Thread } from "../testkit/story/Story.ts";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
@@ -173,6 +174,55 @@ describe("Spec: Thread Fork, Side Chats & Merge Back", () => {
       );
     },
   );
+
+  it.effect("a side chat made standalone keeps its conversation and outlives its parent", () => {
+    const parent = Thread.ref("promote-parent");
+    const side = Thread.ref("promote-side");
+    const attached = Thread.ref("promote-attached");
+    let itemsBefore: ReadonlyArray<unknown> = [];
+    return story(
+      Story.runningTurn(parent, "parent work"),
+      Story.emit(Provider.turnCompleted(parent)),
+      Story.when(Thread.fork(parent, side, { sideChat: true })),
+      Story.when(Thread.fork(parent, attached, { sideChat: true })),
+
+      // An unused side chat, or one still answering, has to finish first.
+      Story.when(Thread.promoteSideChat(side)),
+      Story.rejected("OrchestratorDispatchError", /wait for the side chat to finish/),
+      Story.when(Thread.send(side, "quick side question")),
+      Story.call(Provider.forkThread, { threadId: side }),
+      Story.succeed(Provider.forkThread),
+      Story.turnStarts(side, /quick side question/),
+      Story.when(Thread.promoteSideChat(side)),
+      Story.rejected("OrchestratorDispatchError", /wait for the side chat to finish/),
+      Story.emit(Provider.assistantMessage(side, "Side answer")),
+      Story.emit(Provider.turnCompleted(side)),
+      Story.projection(side, (p) => {
+        itemsBefore = p.turnItems;
+      }),
+
+      Story.when(Thread.promoteSideChat(side)),
+      // Repeating it changes nothing and is not an error.
+      Story.when(Thread.promoteSideChat(side)),
+      Story.projection(side, (p) => {
+        assert.isTrue(isListedThreadLineage(p.thread.lineage));
+        assert.equal(p.thread.lineage.parentThreadId, parent);
+        assert.isNull(p.thread.forkedFrom);
+        assert.deepEqual(p.turnItems, itemsBefore);
+      }),
+
+      Story.when(Thread.delete(parent)),
+      Story.call(Provider.unloadThread, { threadId: parent }),
+      Story.succeed(Provider.unloadThread),
+      Story.projection(attached, (p) => assert.isNotNull(p.thread.deletedAt)),
+      Story.projection(side, (p) => assert.isNull(p.thread.deletedAt)),
+
+      Story.when(Thread.send(side, "carry on alone")),
+      Story.turnStarts(side, "carry on alone"),
+      Story.emit(Provider.turnCompleted(side)),
+      Story.runs(side, ["completed", "completed"]),
+    );
+  });
 
   it.effect(
     "archives and stops side chats when the parent archives, and restores only those on unarchive",

@@ -812,6 +812,18 @@ export const Thread = {
       }),
   }),
 
+  promoteSideChat: (threadId: ThreadId): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: "thread.side-chat.promote",
+    threadId,
+    build: (ctx, tid) =>
+      Effect.succeed({
+        type: "thread.side-chat.promote",
+        commandId: ctx.nextCommandId("promote-side-chat"),
+        threadId: tid,
+      }),
+  }),
+
   mergeBack: (sourceThreadId: ThreadId, targetThreadId: ThreadId): CommandBuilder => ({
     _tag: "CommandBuilder",
     label: `thread.merge_back (${sourceThreadId} → ${targetThreadId})`,

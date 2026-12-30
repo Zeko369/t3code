@@ -1382,9 +1382,7 @@ export const layer: Layer.Layer<
                     // Slash command turns defer history to the next turn.
                     commandMessageIds.has(source.userMessageId))),
             )));
-      const isSideChatHandoff = (handoff: OrchestrationV2ContextHandoff) =>
-        projection.thread.lineage.sideChat === true &&
-        ContextHandoffService.isSideChatContextHandoff(handoff);
+      const { isSideChatContextHandoff: isSideChatHandoff } = ContextHandoffService;
       const handoffs = projection.contextHandoffs.filter(
         (handoff) =>
           !isSideChatHandoff(handoff) &&
