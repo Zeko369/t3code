@@ -22,4 +22,4 @@ Split projects into named views such as Home and Work, and show only one view's 
 3. Connect to a stock server. No picker appears and nothing fails.
 4. Upgrade a database without the fork table, one from the early preview and an empty one.
 
-Run `apps/server/src/persistence/ForkMigrations.test.ts`, the project store and service tests, the client-runtime project view tests, the sidebar search and command palette browser suites, and the scenarios `project-views` and `project-views-settings`. Retire this patch if upstream gains saved project groups that filter every surface.
+The project tools gain a field, so update `agentContextBudget.json` to the measured size after a sync. Run `apps/server/src/persistence/ForkMigrations.test.ts`, the project store and service tests, the client-runtime project view tests, the sidebar search and command palette browser suites, and the scenarios `project-views` and `project-views-settings`. Retire this patch if upstream gains saved project groups that filter every surface.
