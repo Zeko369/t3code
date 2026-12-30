@@ -206,6 +206,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { composerDraftsAtom } from "../../state/use-composer-drafts";
 import { dismissThreadUndoNotice, readThreadUndoNotice } from "./thread-undo-notice";
 import { useThreadListActions } from "./useThreadListActions";
+import { registerThreadDismissal } from "./thread-dismissal";
 
 const primaryEnvironmentId = EnvironmentId.make("primary");
 const otherEnvironmentId = EnvironmentId.make("other");
@@ -413,6 +414,25 @@ describe("thread action undo", () => {
       environmentId: thread.environmentId,
       input: { threadId: thread.id, reason: "user" },
     });
+  });
+
+  it("edits a snooze without dismissing the row and restores its previous time on Undo", async () => {
+    const snoozedUntil = "2099-01-01T09:00:00.000Z";
+    const next = "2099-01-02T12:00:00.000Z";
+    const thread = makeThread({ snoozedUntil });
+    const dismiss = vi.fn(() => ({ finished: Promise.resolve(), restore: vi.fn() }));
+    const unregister = registerThreadDismissal("primary:thread", dismiss);
+    try {
+      await useThreadListActions().snoozeThread(thread, next);
+      expect(dismiss).not.toHaveBeenCalled();
+      await readThreadUndoNotice()!.undo();
+      expect(state.requests.map(({ action, input }) => [action, input.snoozedUntil])).toEqual([
+        ["snooze", next],
+        ["snooze", snoozedUntil],
+      ]);
+    } finally {
+      unregister();
+    }
   });
 
   it.each(["2099-01-01T09:00:00.000Z"])(

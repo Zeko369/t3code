@@ -16,6 +16,7 @@ import {
   getThreadListOrderedSection,
   partitionThreadList,
   resolveThreadGroupHeadingAction,
+  resolveThreadListSwipeActions,
   resolveThreadSwipeButtons,
   threadGroupHeadingsEqual,
   threadListRowsAreEqual,
@@ -36,6 +37,28 @@ it("offers the matching pin action in the title menu only for eligible threads",
   expect(threadTitleActions(thread, NOW)?.pin).toBe("pinThread");
   expect(threadTitleActions({ ...thread, pinnedAt: NOW }, NOW)?.pin).toBe("unpinThread");
   expect(threadTitleActions({ ...thread, archivedAt: NOW }, NOW)).toBeNull();
+});
+
+it("keeps Wake primary and offers snooze editing in the title and swipe actions", () => {
+  const thread = { ...active!, snoozedAt: NOW, snoozedUntil: "2026-06-03T00:00:00.000Z" };
+  expect(threadTitleActions(thread, NOW)).toMatchObject({
+    primary: "unsnoozeThread",
+    snooze: true,
+  });
+  const row = {
+    variant: "slim",
+    snoozed: true,
+    snoozeSupported: true,
+    settlementSupported: true,
+  } as const;
+  expect(resolveThreadListSwipeActions({ ...row, snoozable: true })).toEqual({
+    primary: "unsnooze",
+    secondary: "snooze",
+  });
+  expect(resolveThreadListSwipeActions({ ...row, snoozable: false })).toEqual({
+    primary: "unsnooze",
+    secondary: null,
+  });
 });
 
 it("keeps flat project-folder rows in send order when threads share a hidden group", () => {

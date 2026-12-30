@@ -58,6 +58,7 @@ import {
   pickSnoozePreset,
   QUEUED_TURN_START_GRACE_MS,
   resolveSnoozePresets,
+  sharedSnoozeUntil,
   snoozeWakeLabel,
   threadWokeAt,
   type SnoozePreset,
@@ -151,7 +152,7 @@ export function threadTitleActions(thread: EnvironmentThreadShell, now: string) 
       : thread.settledOverride === "settled"
         ? "unsettleThread"
         : "settleThread",
-    snooze: !snoozed && canSnooze(thread, { now }),
+    snooze: canSnooze(thread, { now }),
     settleSnoozed:
       snoozed &&
       canSettleSnoozedThread({
@@ -224,14 +225,13 @@ export function resolveThreadListSwipeActions(input: {
   readonly primary: Exclude<ThreadListSwipeAction, "snooze">;
   readonly secondary: "snooze" | null;
 } {
-  if (input.snoozed === true) {
-    return { primary: "unsnooze", secondary: null };
-  }
-  const primary = input.settlementSupported
-    ? input.variant === "slim"
-      ? "unsettle"
-      : "settle"
-    : "archive";
+  const primary = input.snoozed
+    ? "unsnooze"
+    : input.settlementSupported
+      ? input.variant === "slim"
+        ? "unsettle"
+        : "settle"
+      : "archive";
   return {
     primary,
     secondary: input.snoozeSupported && input.snoozable ? "snooze" : null,
@@ -769,7 +769,6 @@ function layoutThreadGroupSection(input: {
       groups.delete(group.id);
       const collapsed = threadGroupCollapsed(section, group.id, input.toggledGroupKeys);
       if (collapsed) collapsedIds.add(group.id);
-      const wake = members[0]!.snoozedUntil ?? null;
       const selected = members.find(
         (member) => `${member.environmentId}:${member.id}` === input.selectedThreadKey,
       );
@@ -789,10 +788,7 @@ function layoutThreadGroupSection(input: {
           active: selected !== undefined,
           dot: collapsed ? resolveProjectFolderDot(members) : null,
           pullRequestCount: threadGroupPullRequestCount(members),
-          sharedWakeAt:
-            section === "snoozed" && members.every((member) => member.snoozedUntil === wake)
-              ? wake
-              : null,
+          sharedWakeAt: section === "snoozed" ? sharedSnoozeUntil(members) : null,
           environmentIds: [...new Set(members.map((member) => member.environmentId))].sort(),
           threadKeys: members.map((member) => `${member.environmentId}:${member.id}`),
         },

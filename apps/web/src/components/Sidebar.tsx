@@ -35,6 +35,7 @@ import { restrictToFirstScrollableAncestor, restrictToVerticalAxis } from "@dnd-
 import {
   canSnooze,
   effectiveSnoozed,
+  sharedSnoozeUntil,
   threadWokeAt,
 } from "@t3tools/client-runtime/state/thread-settled";
 import {
@@ -3054,7 +3055,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return { status: "skipped" } as const;
     }
     snoozingThreadKeysRef.current.add(threadKey);
-    const navigateAfterSnooze = planForwardNavigation(threadKey, opts.coSnoozingKeys);
+    const navigateAfterSnooze = snoozedThreadKeysRef.current.has(threadKey)
+      ? null
+      : planForwardNavigation(threadKey, opts.coSnoozingKeys);
     if (navigateAfterSnooze) departRouteThread(threadKey);
     const result = await snoozeThread(threadRef, preset.snoozedUntil);
     snoozingThreadKeysRef.current.delete(threadKey);
@@ -3163,6 +3166,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const settlingThreads = selectedThreads.filter(
         (thread) => thread.settledOverride !== "settled",
       );
+      const allSnoozed = threadKeys.every((key) => snoozedThreadKeysRef.current.has(key));
       const canSnoozeSelection = selectedThreads.every(
         (thread) =>
           serverConfigs.has(thread.environmentId) &&
@@ -3217,7 +3221,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ? [
                     {
                       id: "snooze",
-                      label: gt`Snooze (${{ count }})`,
+                      label: allSnoozed ? gt`Edit snooze time` : gt`Snooze (${{ count }})`,
                       disabled: !canOperateThreads(selectedThreads, true),
                       children: [
                         ...snoozePresets.map((preset) => ({
@@ -3321,7 +3325,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       if (clicked.value?.startsWith("snooze:")) {
         const preset =
           clicked.value === "snooze:custom"
-            ? await requestCustomSnooze()
+            ? await requestCustomSnooze(allSnoozed ? sharedSnoozeUntil(selectedThreads) : null)
             : pickSnoozePreset(
                 snoozePresets,
                 clicked.value.slice("snooze:".length),
@@ -3594,7 +3598,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         if (clicked.value?.startsWith("snooze:")) {
           const preset =
             clicked.value === "snooze:custom"
-              ? await requestCustomSnooze()
+              ? await requestCustomSnooze(isSnoozed ? thread.snoozedUntil : null)
               : pickSnoozePreset(
                   snoozePresets,
                   clicked.value.slice("snooze:".length),

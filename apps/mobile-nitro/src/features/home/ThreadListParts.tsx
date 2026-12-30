@@ -176,7 +176,7 @@ export function ThreadGroupHeader(props: {
   const settled = heading.section === "settled";
   const snoozed = heading.section === "snoozed";
   const pinned = heading.section === "pinned";
-  const snoozeTitle = m(msg("Snooze group"));
+  const snoozeTitle = snoozed ? m(msg("Edit snooze time")) : m(msg("Snooze group"));
   const customSnoozeTitle = m(msg({ context: "custom snooze time" })`Custom…`);
   // Resolved when the long-press menu opens, so the presets' times are current there.
   const shownSnoozePresets = useRef<ReturnType<typeof resolveThreadListSnoozePresets>>([]);
@@ -241,7 +241,6 @@ export function ThreadGroupHeader(props: {
             systemImage: "square.and.pencil",
             disabled: destinations.length === 0,
           };
-    if (snoozed) return [newThreadEntry, ...leadingEntries, wakeEntry, ...editEntries];
     const presets = resolveThreadListSnoozePresets(
       { secondary: "snooze", now: new Date().toISOString(), presets: props.snoozePresetSettings },
       m,
@@ -250,6 +249,7 @@ export function ThreadGroupHeader(props: {
     return [
       newThreadEntry,
       ...leadingEntries,
+      ...(snoozed ? [wakeEntry] : []),
       {
         id: GROUP_MENU_ACTION_IDS.snooze,
         title: snoozeTitle,
@@ -282,14 +282,13 @@ export function ThreadGroupHeader(props: {
       disabled: props.newThreadDestinations.length === 0,
     },
     ...leadingEntries,
-    snoozed
-      ? wakeEntry
-      : {
-          id: GROUP_MENU_ACTION_IDS.snoozeCustom,
-          title: m(msg("Snooze group…")),
-          systemImage: "clock",
-          disabled: !props.canSnooze,
-        },
+    ...(snoozed ? [wakeEntry] : []),
+    {
+      id: GROUP_MENU_ACTION_IDS.snoozeCustom,
+      title: snoozed ? snoozeTitle : m(msg("Snooze group…")),
+      systemImage: "clock",
+      disabled: !props.canSnooze,
+    },
     ...editEntries,
   ].map((entry) => ({
     id: entry.id,
@@ -327,7 +326,7 @@ export function ThreadGroupHeader(props: {
     }
     if (!props.canSnooze) return;
     if (id === GROUP_MENU_ACTION_IDS.snoozeCustom) {
-      void chooseCustomSnooze().then((snoozedUntil) => {
+      void chooseCustomSnooze(heading.sharedWakeAt).then((snoozedUntil) => {
         if (snoozedUntil !== undefined) void runThreadGroupHeadingAction(heading, { snoozedUntil });
       });
       return;

@@ -5,7 +5,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { getThreadListOrderedSection } from "@t3tools/client-runtime/state/thread-list";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./thread-undo-notice";
-import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import { canSnooze, effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
@@ -515,7 +515,8 @@ export function useThreadListActions(): {
         );
         return false;
       }
-      if (!canSnooze(thread, { now: new Date().toISOString() })) {
+      const now = new Date().toISOString();
+      if (!canSnooze(thread, { now })) {
         Dialog.alert(
           m(msg("Could not snooze thread")),
           thread.hasPendingApprovals || thread.pendingSubagentRequest != null
@@ -536,18 +537,14 @@ export function useThreadListActions(): {
       ThreadUndo.invalidate("pin", key);
       ThreadUndo.invalidate("settle", key);
       const claim = ThreadUndo.begin("snooze", key);
-      const result = await withThreadDismissal(
-        key,
-        () =>
-          snoozeMutation({
-            environmentId: thread.environmentId,
-            input: {
-              threadId: thread.id,
-              snoozedUntil,
-            },
-          }),
-        (result) => result._tag === "Success",
-      );
+      const snooze = () =>
+        snoozeMutation({
+          environmentId: thread.environmentId,
+          input: { threadId: thread.id, snoozedUntil },
+        });
+      const result = effectiveSnoozed(thread, { now })
+        ? await snooze()
+        : await withThreadDismissal(key, snooze, (result) => result._tag === "Success");
       if (result._tag === "Failure") {
         claim.finish();
         const error = Cause.squash(result.cause);

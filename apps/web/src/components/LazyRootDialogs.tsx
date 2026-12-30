@@ -22,7 +22,7 @@ export function CustomSnoozeDialogHost() {
   return (
     <DialogWindow onWindowClosed={() => finishCustomSnooze(null)}>
       <Suspense fallback={null}>
-        <LazyCustomSnoozeDialog />
+        <LazyCustomSnoozeDialog snoozedUntil={request.snoozedUntil} />
       </Suspense>
     </DialogWindow>
   );

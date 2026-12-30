@@ -217,6 +217,20 @@ function isIndefiniteSnooze(snoozedUntil: string): boolean {
   return Date.parse(snoozedUntil) >= Date.parse(INDEFINITE_SNOOZE_UNTIL);
 }
 
+export function sharedSnoozeUntil(threads: readonly Pick<ThreadSnoozeShell, "snoozedUntil">[]) {
+  const until = threads[0]?.snoozedUntil;
+  return until != null && threads.every((thread) => thread.snoozedUntil === until) ? until : null;
+}
+
+/** The indefinite preset's sentinel is not a date to show in a calendar. */
+export function initialSnoozeDate(snoozedUntil: string | null | undefined, now: Date) {
+  return snoozedUntil &&
+    Date.parse(snoozedUntil) > now.getTime() &&
+    !isIndefiniteSnooze(snoozedUntil)
+    ? new Date(snoozedUntil)
+    : new Date(now.getTime() + HOUR_MS);
+}
+
 export interface SnoozePreset {
   readonly id: string;
   readonly label: string;

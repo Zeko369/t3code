@@ -9,7 +9,11 @@ import {
   threadDropLifecycle,
   type ThreadMoveDestination,
 } from "@t3tools/client-runtime/state/thread-order";
-import { canSnooze, resolveCustomSnooze } from "@t3tools/client-runtime/state/thread-settled";
+import {
+  canSnooze,
+  initialSnoozeDate,
+  resolveCustomSnooze,
+} from "@t3tools/client-runtime/state/thread-settled";
 import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
@@ -391,8 +395,12 @@ const SNOOZE_UNITS = [
  * apps/mobile's CustomSnoozeSheet: a date and time, or a duration from now. Resolves the wake
  * time, or undefined when cancelled.
  */
-export async function chooseCustomSnooze(): Promise<string | undefined> {
-  const mode = await chooseOption(m(msg("Custom snooze")), [
+export async function chooseCustomSnooze(previous: string | null): Promise<string | undefined> {
+  const title = previous ? m(msg("Edit snooze time")) : m(msg("Custom snooze"));
+  const confirmText = previous
+    ? m(msg("Save"))
+    : m(msg({ context: "verb, confirm button" })`Snooze`);
+  const mode = await chooseOption(title, [
     { title: m(msg("Date and time")), selected: false },
     { title: m(msg("Duration")), selected: false },
   ]);
@@ -400,8 +408,8 @@ export async function chooseCustomSnooze(): Promise<string | undefined> {
     const now = new Date();
     return pickDate({
       title: m(msg("Snooze until")),
-      confirmText: m(msg({ context: "verb, confirm button" })`Snooze`),
-      initial: new Date(now.getTime() + 3_600_000),
+      confirmText,
+      initial: initialSnoozeDate(previous, now),
       minimum: now,
     });
   }
@@ -417,7 +425,7 @@ export async function chooseCustomSnooze(): Promise<string | undefined> {
   const amount = await prompt({
     title: m(unit.prompt),
     initialValue: "2",
-    confirmText: m(msg({ context: "verb, confirm button" })`Snooze`),
+    confirmText,
   });
   if (amount === undefined) return undefined;
   const snoozedUntil = resolveCustomSnooze(

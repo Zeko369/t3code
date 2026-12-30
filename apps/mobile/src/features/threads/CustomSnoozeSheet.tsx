@@ -23,6 +23,7 @@ import {
   tag,
 } from "@expo/ui/swift-ui/modifiers";
 import {
+  initialSnoozeDate,
   localSnoozeDate,
   localSnoozeTime,
   resolveCustomSnooze,
@@ -48,13 +49,14 @@ const units = [
 
 export function CustomSnoozeSheet(props: {
   readonly onClose: () => void;
+  readonly snoozedUntil: string | null;
   readonly onSnooze: (snoozedUntil: string) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const { width, height } = useWindowDimensions();
   const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
-  const [date, setDate] = useState(() => new Date(Date.now() + 3_600_000));
+  const [date, setDate] = useState(() => initialSnoozeDate(props.snoozedUntil, new Date()));
   const [amount, setAmount] = useState(2);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export function CustomSnoozeSheet(props: {
         </Popover.Trigger>
         <Popover.Content>
           <SnoozePopoverNavigation
+            editing={props.snoozedUntil !== null}
             width={popoverWidth}
             height={popoverHeight}
             onClose={props.onClose}
@@ -217,6 +220,7 @@ export function CustomSnoozeSheet(props: {
 }
 
 function SnoozePopoverNavigation(props: {
+  readonly editing: boolean;
   readonly width: number;
   readonly height: number;
   readonly onClose: () => void;
@@ -230,11 +234,11 @@ function SnoozePopoverNavigation(props: {
         <View style={{ width: props.width, height: props.height }}>
           <StandaloneStack>
             <SheetHeader
-              title={gt`Custom snooze`}
+              title={props.editing ? gt`Edit snooze time` : gt`Custom snooze`}
               onCancel={props.onClose}
               accessibilityLabel={gt`Cancel custom snooze`}
               confirm={{
-                label: gt({ context: "verb, confirm button" })`Snooze`,
+                label: props.editing ? gt`Save` : gt({ context: "verb, confirm button" })`Snooze`,
                 onPress: props.onSubmit,
               }}
             />

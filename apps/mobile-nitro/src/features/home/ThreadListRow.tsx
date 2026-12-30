@@ -1432,7 +1432,7 @@ function ThreadListRowView(props: ThreadRowData) {
         const menu = resolveSnoozeMenu(resolveSwipeActions());
         if (!menu) return;
         void chooseOption(
-          m(msg("Snooze until")),
+          snoozedRow ? m(msg("Edit snooze time")) : m(msg("Snooze until")),
           menu.entries.map((entry) => ({
             title: [entry.title, entry.subtitle].filter(Boolean).join(" · "),
             selected: false,
@@ -1444,8 +1444,9 @@ function ThreadListRowView(props: ThreadRowData) {
         return;
       }
       case "snooze:custom":
-        return Actions.chooseCustomSnooze().then((snoozedUntil) =>
-          snoozedUntil === undefined ? false : Actions.snoozeThread(thread, snoozedUntil),
+        return Actions.chooseCustomSnooze(snoozedRow ? thread.snoozedUntil : null).then(
+          (snoozedUntil) =>
+            snoozedUntil === undefined ? false : Actions.snoozeThread(thread, snoozedUntil),
         );
     }
     if (id.startsWith("group:join:")) {
@@ -1548,7 +1549,10 @@ function ThreadListRowView(props: ThreadRowData) {
       tone: SwipeActionSpec["tone"],
     ): SwipeActionSpec => {
       const spec = SWIPE_BUTTONS[id];
-      const title = m(spec.label);
+      const title =
+        id === "snooze" && snoozedRow
+          ? m(msg({ context: "verb, menu action" })`Edit`)
+          : m(spec.label);
       return {
         id,
         title: "shortLabel" in spec ? m(spec.shortLabel) : title,
@@ -1557,7 +1561,7 @@ function ThreadListRowView(props: ThreadRowData) {
         ...(id === "snooze" && tone === "secondary"
           ? {
               menu: {
-                title: m(msg("Snooze until")),
+                title: snoozedRow ? m(msg("Edit snooze time")) : m(msg("Snooze until")),
                 items: showSnoozeMenu("swipe", resolveSnoozeMenu(defaults)),
               },
             }
@@ -2192,8 +2196,22 @@ function threadRowMenu(input: {
     destructive: [DELETE],
   };
   const trailingWithArchive = [...copy, ...autoSettle, ARCHIVE];
+  const snooze = input.snoozeSecondary
+    ? [
+        {
+          id: "snooze",
+          title: input.snoozed
+            ? m(msg("Edit snooze time"))
+            : m(msg({ context: "verb, thread action" })`Snooze`),
+          image: "clock",
+        } satisfies RowMenuAction,
+      ]
+    : [];
   const layout = (parts: Parameters<typeof layoutThreadListRowMenuActions<RowMenuAction>>[0]) =>
-    layoutThreadListRowMenuActions<RowMenuAction>(parts, m).map(toMenuEntry);
+    layoutThreadListRowMenuActions<RowMenuAction>(parts, m).map((action) => {
+      const entry = toMenuEntry(action);
+      return entry.id === "snooze" ? { ...entry, children: input.snoozeEntries } : entry;
+    });
   const settle: RowMenuAction = {
     id: "settle",
     title: m(msg({ context: "verb, thread action" })`Settle`),
@@ -2204,6 +2222,7 @@ function threadRowMenu(input: {
       ...shared,
       direct: [
         { id: "unsnooze", title: m(msg("Wake thread")), image: "clock" },
+        ...snooze,
         ...(canSettleSnoozedThread({
           settledOverride: thread.settledOverride,
           settlementSupported: context.settlementSupported,
@@ -2243,23 +2262,10 @@ function threadRowMenu(input: {
       trailing: trailingWithArchive,
     });
   }
-  const snooze = input.snoozeSecondary
-    ? [
-        {
-          id: "snooze",
-          title: m(msg({ context: "verb, thread action" })`Snooze`),
-          image: "clock",
-        } satisfies RowMenuAction,
-      ]
-    : [];
-  const entries = layout({
+  return layout({
     ...shared,
     direct: [settle, ...snooze, ...pin, ...quickTail],
     organize: [...organizeBase, ...reorder],
     trailing: trailingWithArchive,
   });
-  // The snooze submenu lists the same choices as the swipe's.
-  return entries.map((entry) =>
-    entry.id === "snooze" ? { ...entry, children: input.snoozeEntries } : entry,
-  );
 }

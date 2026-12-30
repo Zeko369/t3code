@@ -3,6 +3,7 @@ import { T, useGT } from "gt-react";
 import { useNavigate } from "@tanstack/react-router";
 import { finishCustomSnooze } from "./customSnoozeDialogStore";
 import {
+  initialSnoozeDate,
   localSnoozeDate,
   localSnoozeTime,
   resolveCustomSnooze,
@@ -42,12 +43,12 @@ function startOfLocalDay(ms: number) {
   return day;
 }
 
-export function CustomSnoozeDialog() {
+export function CustomSnoozeDialog(props: { readonly snoozedUntil: string | null }) {
   const gt = useGT();
   const locale = useFormattingLocale();
   const id = useId();
   const navigate = useNavigate();
-  const [initial] = useState(() => new Date(Date.now() + 3_600_000));
+  const [initial] = useState(() => initialSnoozeDate(props.snoozedUntil, new Date()));
   const nowMinute = useNowMinute();
   // Follows the clock so a dialog left open past midnight stops offering yesterday.
   const today = startOfLocalDay(Date.parse(`${nowMinute}Z`));
@@ -92,7 +93,7 @@ export function CustomSnoozeDialog() {
         >
           <DialogHeader>
             <DialogTitle>
-              <T>Custom snooze</T>
+              {props.snoozedUntil ? gt`Edit snooze time` : <T>Custom snooze</T>}
             </DialogTitle>
             <DialogDescription>
               <T>Choose when snoozed threads return to your inbox.</T>
@@ -263,7 +264,7 @@ export function CustomSnoozeDialog() {
               <T>Cancel</T>
             </Button>
             <Button type="submit">
-              <T context="verb">Snooze</T>
+              {props.snoozedUntil ? gt`Save` : <T context="verb">Snooze</T>}
             </Button>
           </DialogFooter>
         </form>

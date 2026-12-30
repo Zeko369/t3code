@@ -31,6 +31,17 @@ const baseState: ThreadActionMenuState = {
   ],
 };
 
+it("keeps Wake and the full snooze picker together in both thread menus", () => {
+  const state = { ...baseState, isSnoozed: true, confirmsDelete: true };
+  for (const build of [buildSidebarThreadMenuItems, buildThreadActionMenuItems]) {
+    const items = build(state);
+    expect(items.find((item) => item.id === "unsnooze")).toBeDefined();
+    const edit = items.find((item) => item.id === "snooze");
+    expect(edit?.label).toBe("Edit snooze time");
+    expect(edit?.children?.map((child) => child.id)).toEqual(["snooze:hour", "snooze:custom"]);
+  }
+});
+
 describe("buildThreadActionMenuItems", () => {
   it.each([false, true])(
     "disables both lifecycle directions without permission (reversed: %s)",
@@ -47,6 +58,7 @@ describe("buildThreadActionMenuItems", () => {
             "unpin",
             "unsettle",
             "unsnooze",
+            "snooze",
             "rename",
             "regenerate-title",
             "auto-settle",

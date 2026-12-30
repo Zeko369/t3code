@@ -21,6 +21,7 @@ import {
   verticalScroll,
 } from "@expo/ui/jetpack-compose/modifiers";
 import {
+  initialSnoozeDate,
   localSnoozeDate,
   localSnoozeTime,
   resolveCustomSnooze,
@@ -44,6 +45,7 @@ import {
 
 type Props = {
   readonly onClose: () => void;
+  readonly snoozedUntil: string | null;
   readonly onSnooze: (snoozedUntil: string) => void;
 };
 
@@ -80,7 +82,7 @@ export function CustomSnoozeSheet(props: Props) {
   const bodyTypography = useScaledTextRole("footnote");
   const { width: windowWidth } = useWindowDimensions();
   const [mode, setMode] = useState<CustomSnoozeInput["mode"]>("date");
-  const [date, setDate] = useState(() => new Date(Date.now() + 3_600_000));
+  const [date, setDate] = useState(() => initialSnoozeDate(props.snoozedUntil, new Date()));
   const [picker, setPicker] = useState<"date" | "time">("date");
   const [amount, setAmount] = useState(2);
   const [unit, setUnit] = useState<"minutes" | "hours" | "days">("hours");
@@ -153,7 +155,9 @@ export function CustomSnoozeSheet(props: Props) {
                 verticalArrangement={{ spacedBy: 16 }}
                 modifiers={[fillMaxWidth(), padding(24, 24, 24, 16)]}
               >
-                <Text style={titleTypography}>{gt`Custom snooze`}</Text>
+                <Text style={titleTypography}>
+                  {props.snoozedUntil ? gt`Edit snooze time` : gt`Custom snooze`}
+                </Text>
                 <RNHostView matchContents={{ vertical: true }} modifiers={[fillMaxWidth()]}>
                   <SegmentedControl
                     variant="card"
@@ -264,7 +268,9 @@ export function CustomSnoozeSheet(props: Props) {
                     colors={{ contentColor: colors["--color-foreground"] }}
                   >
                     <Text style={bodyTypography}>
-                      {gt({ context: "verb, confirm button" })`Snooze`}
+                      {props.snoozedUntil
+                        ? gt`Save`
+                        : gt({ context: "verb, confirm button" })`Snooze`}
                     </Text>
                   </TextButton>
                 </Row>

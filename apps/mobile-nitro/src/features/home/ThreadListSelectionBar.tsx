@@ -2,6 +2,7 @@ import {
   resolveThreadListSnoozeMenuSelection,
   resolveThreadListSnoozePresets,
 } from "@t3tools/client-runtime/state/thread-list";
+import { sharedSnoozeUntil } from "@t3tools/client-runtime/state/thread-settled";
 import type { BulkThreadActionsPlan } from "@t3tools/client-runtime/state/thread-selection";
 import type { SnoozePresetSetting } from "@t3tools/contracts/settings";
 import { msg, part, plural } from "gt-i18n";
@@ -130,10 +131,12 @@ export function ThreadListSelectionBar(props: {
   const handleSnoozeSelection = (id: string) => {
     if (id === "snooze:custom") {
       const token = barAliveRef.current;
-      void Actions.chooseCustomSnooze().then((snoozedUntil) => {
-        if (!token.alive || snoozedUntil === undefined) return;
-        onSnoozeRef.current(snoozedUntil);
-      });
+      void Actions.chooseCustomSnooze(secondaryIsWake ? sharedSnoozeUntil(plan.snooze) : null).then(
+        (snoozedUntil) => {
+          if (!token.alive || snoozedUntil === undefined) return;
+          onSnoozeRef.current(snoozedUntil);
+        },
+      );
       return;
     }
     const selection = resolveThreadListSnoozeMenuSelection({
@@ -196,7 +199,15 @@ export function ThreadListSelectionBar(props: {
       ? [{ id: "unsnooze", title: wakeLabel, systemImage: "clock", group: "", on: false }]
       : []),
     ...(secondaryIsWake && plan.snooze.length > 0
-      ? [{ id: "snooze:custom", title: snoozeLabel, systemImage: "clock", group: "", on: false }]
+      ? [
+          {
+            id: "snooze:custom",
+            title: isSubset(plan.snooze.length) ? snoozeLabel : m(msg("Edit snooze time")),
+            systemImage: "clock",
+            group: "",
+            on: false,
+          },
+        ]
       : []),
     ...(plan.pin.length > 0
       ? [{ id: "pin", title: pinLabel, systemImage: "pin", group: "", on: false }]

@@ -97,7 +97,7 @@ export function ThreadHeader(props: {
       const choices = threadTitleSnoozes(date, serverConfig.settings.snoozePresets, m);
       titleMenu.push({
         id: `${snoozeKey}:${date.toDateString()}`,
-        title: gt`Snooze until`,
+        title: menu.primary === "unsnoozeThread" ? gt`Edit snooze time` : gt`Snooze until`,
         icon: "clock",
         items: [
           ...choices.map(({ pick, ...item }) => ({
@@ -212,6 +212,7 @@ export function ThreadHeader(props: {
       {bar}
       <View style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1 }}>
         <CustomSnoozeSheet
+          snoozedUntil={menu?.primary === "unsnoozeThread" ? thread.snoozedUntil : null}
           onClose={() => setCustomFor(null)}
           onSnooze={(until) => void triage.snoozeThread(thread, until)}
         />

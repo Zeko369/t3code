@@ -1,12 +1,28 @@
 // oxlint-disable effecttsgo/global-date -- Tests exercise local calendar and elapsed-time snooze input.
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { resolveCustomSnooze, resolveSnoozePreset } from "./threadSettled.ts";
+import { INDEFINITE_SNOOZE_UNTIL } from "@t3tools/contracts/settings";
+import {
+  initialSnoozeDate,
+  sharedSnoozeUntil,
+  resolveCustomSnooze,
+  resolveSnoozePreset,
+} from "./threadSettled.ts";
 
 const now = new Date(2026, 8, 14, 14, 30);
 
 afterEach(() => vi.unstubAllEnvs());
 
 describe("custom snooze", () => {
+  it("edits a shared wake time and uses the normal default for mixed or indefinite snoozes", () => {
+    const snoozedUntil = "2026-09-17T09:30:00.000Z";
+    const same = sharedSnoozeUntil([{ snoozedUntil }, { snoozedUntil }]);
+    expect(initialSnoozeDate(same, now).toISOString()).toBe(snoozedUntil);
+    const mixed = sharedSnoozeUntil([{ snoozedUntil }, { snoozedUntil: INDEFINITE_SNOOZE_UNTIL }]);
+    for (const until of [mixed, INDEFINITE_SNOOZE_UNTIL]) {
+      expect(initialSnoozeDate(until, now).getTime()).toBe(now.getTime() + 3_600_000);
+    }
+  });
+
   it.each([["2026-09-14", "14:30"]])(
     "rejects invalid or non-future calendar input %s %s",
     (date, time) => {

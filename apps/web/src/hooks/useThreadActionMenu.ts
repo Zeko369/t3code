@@ -163,6 +163,7 @@ export function useThreadActionMenu(input: {
       pinning: configLoaded,
       titleRegeneration: configLoaded,
     };
+    const isSnoozed = supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() });
     const isRegeneratingTitle = thread.titleRegeneration != null;
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId, m);
     const groups = joinableGroups([thread]);
@@ -182,7 +183,7 @@ export function useThreadActionMenu(input: {
         isPinned: thread.pinnedAt != null,
         isSettled: supports.settlement && thread.settledOverride === "settled",
         autoSettleEnabled: thread.autoSettleDisabledAt == null,
-        isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
+        isSnoozed,
         canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
         isRegeneratingTitle,
         isRunning: !threadRuntimeCanArchive(thread.runtime),
@@ -217,7 +218,7 @@ export function useThreadActionMenu(input: {
       if (action.startsWith("snooze:")) {
         const preset =
           action === "snooze:custom"
-            ? await requestCustomSnooze()
+            ? await requestCustomSnooze(isSnoozed ? thread.snoozedUntil : null)
             : pickSnoozePreset(
                 snoozePresets,
                 action.slice("snooze:".length),

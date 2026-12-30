@@ -49,7 +49,10 @@ export function useThreadTitleMenu(
           ? m(msg({ context: "verb, thread action" })`Un-settle`)
           : settle.title,
   };
-  const snooze = { id: "snooze", title: m(msg("Snooze until")) };
+  const snooze = {
+    id: "snooze",
+    title: menu.primary === "unsnoozeThread" ? m(msg("Edit snooze time")) : m(msg("Snooze until")),
+  };
   const items = [
     pin,
     ...(menu.snooze ? [snooze] : []),
@@ -72,7 +75,12 @@ export function useThreadTitleMenu(
         { title: m(msg({ context: "custom snooze time" })`Custom…`), selected: false },
       ]);
       const preset = choices[index];
-      const until = index === choices.length ? await Actions.chooseCustomSnooze() : preset?.pick();
+      const until =
+        index === choices.length
+          ? await Actions.chooseCustomSnooze(
+              menu.primary === "unsnoozeThread" ? thread.snoozedUntil : null,
+            )
+          : preset?.pick();
       if (!until) {
         if (preset)
           alert(
@@ -86,7 +94,7 @@ export function useThreadTitleMenu(
         environmentThreadShells.threadShellAtom({ environmentId, threadId: thread.id }),
       );
       const live = current && threadTitleActions(current, new Date().toISOString());
-      if (!current || !live || live.primary === "unsnoozeThread") {
+      if (!current || !live?.snooze || current.snoozedUntil !== thread.snoozedUntil) {
         alert(m(msg("Could not snooze thread")), m(msg("This action is unavailable.")));
         return;
       }

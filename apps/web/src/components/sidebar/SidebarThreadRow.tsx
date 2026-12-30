@@ -491,6 +491,7 @@ function SidebarThreadTooltip({
 }
 
 function SnoozeMenuButton(props: {
+  snoozedUntil: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSnooze: (preset: Pick<SnoozePreset, "snoozedUntil">) => void;
@@ -502,6 +503,11 @@ function SnoozeMenuButton(props: {
   const { open, onOpenChange, onSnooze, timestampFormat, environmentId, onDismissWoke } = props;
   const gt = useGT();
   const messages = useMessages();
+  const label = onDismissWoke
+    ? gt`Woke from snooze`
+    : props.snoozedUntil
+      ? gt`Edit snooze time`
+      : gt`Snooze thread`;
   const presets = open
     ? // oxlint-disable-next-line react/purity -- Presets are resolved only while the menu is open, so each opening reads a fresh time.
       resolveSnoozePresets(new Date(), timestampFormat, environmentId, messages)
@@ -514,7 +520,7 @@ function SnoozeMenuButton(props: {
             render={
               <button
                 type="button"
-                aria-label={onDismissWoke ? gt`Woke from snooze` : gt`Snooze thread`}
+                aria-label={label}
                 onClick={(event) => event.stopPropagation()}
                 onDoubleClick={(event) => event.stopPropagation()}
                 className={cn(
@@ -527,7 +533,7 @@ function SnoozeMenuButton(props: {
             }
           />
         }
-        label={onDismissWoke ? gt`Woke from snooze` : <T>Snooze thread</T>}
+        label={label}
       >
         {onDismissWoke ? (
           <AlarmClockFilledIcon className="size-3" />
@@ -572,7 +578,7 @@ function SnoozeMenuButton(props: {
         <MenuItem
           onClick={async (event) => {
             event.stopPropagation();
-            const choice = await requestCustomSnooze();
+            const choice = await requestCustomSnooze(props.snoozedUntil);
             if (choice) onSnooze(choice);
           }}
         >
@@ -2031,10 +2037,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   className={cn(
                     "inline-flex justify-end tabular-nums text-secondary-label transition-opacity",
                     hoverControlRenders && "group-any-hover/sidebar-row:opacity-0",
-                    // Snooze and Settle are wider than the time, so they take its place instead of
+                    // The two actions can be wider than the time, so they take its place instead of
                     // covering the title. Hidden, it must not take their clicks.
                     hoverControlRenders &&
-                      ((variantAction === "settle" && showSnoozeButton) || outline) &&
+                      ((variantAction !== "unsettle" && showSnoozeButton) || outline) &&
                       "group-any-hover/sidebar-row:pointer-events-none group-any-hover/sidebar-row:absolute group-any-hover/sidebar-row:right-0",
                     // The open menu takes the row's hover, so it holds the label where hover put it.
                     snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
@@ -2074,20 +2080,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     </span>
                   )}
                 </span>
-                {!hoverControlRenders ? null : variantAction === "unsnooze" ? (
-                  <button
-                    type="button"
-                    aria-label={gt`Wake thread now`}
-                    onClick={handleUnsnoozeClick}
-                    onPointerDown={handleActionPointerDown}
-                    className={cn(
-                      "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
-                      controlsTakeRoom,
-                    )}
-                  >
-                    <AlarmClockOffIcon className="mb-px size-3" />
-                  </button>
-                ) : variantAction === "unsettle" ? (
+                {!hoverControlRenders ? null : variantAction === "unsettle" ? (
                   <SharedTooltipTrigger
                     side="right"
                     render={
@@ -2122,6 +2115,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   >
                     {showSnoozeButton ? (
                       <SnoozeMenuButton
+                        snoozedUntil={variantAction === "unsnooze" ? thread.snoozedUntil : null}
                         open={snoozeMenuOpen}
                         onOpenChange={setSnoozeMenuOpen}
                         onSnooze={handleSnoozePreset}
@@ -2130,7 +2124,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         onDismissWoke={handleDismissWoke}
                       />
                     ) : null}
-                    {props.settlementSupported ? (
+                    {variantAction === "unsnooze" ? (
+                      <SharedTooltipTrigger
+                        side="right"
+                        label={gt`Wake thread now`}
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt`Wake thread now`}
+                            onClick={handleUnsnoozeClick}
+                            onPointerDown={handleActionPointerDown}
+                            className="inline-flex cursor-pointer items-center rounded-md bg-transparent px-2 text-muted-foreground hover:text-foreground"
+                          />
+                        }
+                      >
+                        <AlarmClockOffIcon className="size-3" />
+                      </SharedTooltipTrigger>
+                    ) : props.settlementSupported ? (
                       <SharedTooltipTrigger
                         side="right"
                         render={
@@ -2295,6 +2305,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     ) : null}
                     {showSnoozeButton ? (
                       <SnoozeMenuButton
+                        snoozedUntil={variantAction === "unsnooze" ? thread.snoozedUntil : null}
                         open={snoozeMenuOpen}
                         onOpenChange={setSnoozeMenuOpen}
                         onSnooze={handleSnoozePreset}

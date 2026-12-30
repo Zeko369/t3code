@@ -911,33 +911,36 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
       image: settled ? "arrow.uturn.backward" : "checkmark",
       attributes: { disabled: !props.canSettle },
     },
-    snoozed
-      ? {
-          id: GROUP_MENU_ACTION_IDS.wake,
-          title: gt`Wake group`,
-          image: "clock",
+    ...(snoozed
+      ? [
+          {
+            id: GROUP_MENU_ACTION_IDS.wake,
+            title: gt`Wake group`,
+            image: "clock",
+            attributes: { disabled: !props.canSnooze },
+          },
+        ]
+      : []),
+    {
+      id: GROUP_MENU_ACTION_IDS.snooze,
+      title: snoozed ? gt`Edit snooze time` : gt`Snooze group`,
+      image: "clock",
+      attributes: { disabled: !props.canSnooze },
+      // Native submenus do not inherit the parent's disabled state.
+      subactions: [
+        ...(props.snoozePresets ?? []).map((preset) => ({
+          id: `snooze:${preset.id}`,
+          title: preset.label,
+          subtitle: preset.whenLabel,
           attributes: { disabled: !props.canSnooze },
-        }
-      : {
-          id: GROUP_MENU_ACTION_IDS.snooze,
-          title: gt`Snooze group`,
-          image: "clock",
+        })),
+        {
+          id: "snooze:custom",
+          title: gt({ context: "custom snooze time" })`Custom…`,
           attributes: { disabled: !props.canSnooze },
-          // Native submenus do not inherit the parent's disabled state.
-          subactions: [
-            ...(props.snoozePresets ?? []).map((preset) => ({
-              id: `snooze:${preset.id}`,
-              title: preset.label,
-              subtitle: preset.whenLabel,
-              attributes: { disabled: !props.canSnooze },
-            })),
-            {
-              id: "snooze:custom",
-              title: gt({ context: "custom snooze time" })`Custom…`,
-              attributes: { disabled: !props.canSnooze },
-            },
-          ],
         },
+      ],
+    },
     {
       id: GROUP_MENU_ACTION_IDS.edit,
       title: gt`Edit group`,
@@ -1097,6 +1100,7 @@ export const ThreadListGroupHeader = memo(function ThreadListGroupHeader(props: 
       </Menu>
       {customSnoozeOpen ? (
         <CustomSnoozeSheet
+          snoozedUntil={heading.sharedWakeAt}
           onClose={() => setCustomSnoozeOpen(false)}
           onSnooze={(snoozedUntil) => run({ snoozedUntil })}
         />
@@ -2092,12 +2096,26 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       handOff: handOffActions,
     };
     const trailingWithArchive = [...copyActions, ...autoSettleMenuItems, archiveAction];
+    const snoozeActions: MenuAction[] =
+      swipeActions.secondary === "snooze"
+        ? [
+            {
+              id: "snooze",
+              title: snoozedRow
+                ? gt`Edit snooze time`
+                : gt({ context: "verb, thread action" })`Snooze`,
+              image: "clock",
+              subactions: snoozePresetActions,
+            },
+          ]
+        : [];
     if (snoozedRow) {
       return layoutThreadListRowMenuActions(
         {
           ...shared,
           direct: [
             localized(SNOOZED_MENU_ACTIONS[0]!),
+            ...snoozeActions,
             ...(canSettleSnoozedThread({
               settledOverride: thread.settledOverride,
               settlementSupported: props.settlementSupported,
@@ -2145,21 +2163,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     return layoutThreadListRowMenuActions(
       {
         ...shared,
-        direct: [
-          localized(CARD_MENU_ACTIONS[0]!),
-          ...(swipeActions.secondary === "snooze"
-            ? [
-                {
-                  id: "snooze",
-                  title: gt({ context: "verb, thread action" })`Snooze`,
-                  image: "clock",
-                  subactions: snoozePresetActions,
-                },
-              ]
-            : []),
-          ...pinMenuItems,
-          ...quickTail,
-        ],
+        direct: [localized(CARD_MENU_ACTIONS[0]!), ...snoozeActions, ...pinMenuItems, ...quickTail],
         organize: [...organizeBase, ...reorderMenuItems],
         trailing: trailingWithArchive,
         destructive: [localized(CARD_MENU_ACTIONS[1]!)],
@@ -2362,11 +2366,13 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     if (id === null) return null;
     if (id === swipeActions.primary) return defaultAction;
     if (id === "snooze") {
-      const title = gt`Snooze until`;
+      const title = snoozedRow ? gt`Edit snooze time` : gt`Snooze until`;
       return {
         accessibilityLabel: gt`Choose when to snooze ${{ title: thread.title }}`,
         icon: "clock" as const,
-        label: gt({ context: "verb, thread action" })`Snooze`,
+        label: snoozedRow
+          ? gt({ context: "verb, menu action" })`Edit`
+          : gt({ context: "verb, thread action" })`Snooze`,
         menu: { actions: snoozePresetActions, onPressAction: handleMenuAction, title },
         onPress: () => {
           // A screen reader gets here without the touch that brings the row's snooze times up to date.
@@ -2935,7 +2941,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   return (
     <View collapsable={false} onTouchStart={refreshSnoozeMinute}>
       {customSnoozeOpen && (
-        <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
+        <CustomSnoozeSheet
+          snoozedUntil={snoozedRow ? thread.snoozedUntil : null}
+          onClose={() => setCustomSnoozeOpen(false)}
+          onSnooze={handleSnooze}
+        />
       )}
       {!primaryAction ? (
         <View style={swipeContainerStyle}>{withMenu(() => {})}</View>

@@ -4,7 +4,7 @@ import {
   resolveThreadListSnoozeMenuSelection,
   resolveThreadListSnoozePresets,
 } from "@t3tools/client-runtime/state/thread-list";
-import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
+import { sharedSnoozeUntil, type SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import {
   areAllVisibleThreadsSelected,
   beginThreadSelectionDelete,
@@ -437,7 +437,7 @@ function ThreadListSelectionBar(props: {
       ? [
           {
             id: "snooze",
-            title: snoozeLabel,
+            title: isSubset(plan.snooze.length) ? snoozeLabel : gt`Edit snooze time`,
             image: "clock",
             subactions: snoozePresetActions,
           },
@@ -687,6 +687,7 @@ function ThreadListSelectionBar(props: {
     <>
       {customSnoozeOpen ? (
         <CustomSnoozeSheet
+          snoozedUntil={secondaryIsWake ? sharedSnoozeUntil(plan.snooze) : null}
           onClose={() => setCustomSnoozeOpen(false)}
           onSnooze={(snoozedUntil) => {
             setCustomSnoozeOpen(false);

@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
   canSnooze,
+  sharedSnoozeUntil,
   hasQueuedTurnStart,
   QUEUED_TURN_START_GRACE_MS,
 } from "@t3tools/client-runtime/state/thread-settled";
@@ -173,10 +174,7 @@ function sidebarOutlines(
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
         collapsed: toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section),
-        sharedWakeAt:
-          section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
-            ? (members[0]!.snoozedUntil ?? null)
-            : null,
+        sharedWakeAt: section === "snoozed" ? sharedSnoozeUntil(members) : null,
       };
       for (const key of keys) result.set(key, outline);
     }
@@ -282,7 +280,7 @@ export function SidebarThreadGroup(props: {
   const [snoozeGateNowMs, setSnoozeGateNowMs] = useState(0);
   const snoozeGateNow = new Date(snoozeGateNowMs).toISOString();
   let snoozeGateEdgeAt: number | null = null;
-  if (menuOpen && !snoozed) {
+  if (menuOpen) {
     for (const member of members) {
       const messageAt = Date.parse(member.latestUserMessageAt ?? "");
       if (Number.isNaN(messageAt)) continue;
@@ -308,7 +306,7 @@ export function SidebarThreadGroup(props: {
     const now = new Date();
     setSnoozeGateNowMs(now.getTime());
     setDestinations(props.newThreadDestinations());
-    if (!snoozed) setPresets(resolveSnoozePresets(now, props.timestampFormat, environmentId, m));
+    setPresets(resolveSnoozePresets(now, props.timestampFormat, environmentId, m));
   };
   const sharedWake = props.outline.sharedWakeAt;
   const localLastVisitedAtById = useUiStateStore((state) =>
@@ -535,47 +533,46 @@ export function SidebarThreadGroup(props: {
               <AlarmClockOffIcon />
               <T>Wake group</T>
             </MenuItem>
-          ) : (
-            <MenuSub>
-              <MenuSubTrigger
-                disabled={
-                  !props.canSettle || !members.every((t) => canSnooze(t, { now: snoozeGateNow }))
-                }
-              >
-                <ClockIcon />
-                <T>Snooze group</T>
-              </MenuSubTrigger>
-              <MenuSubPopup>
-                {presets.map((preset) => (
-                  <MenuItem
-                    key={preset.id}
-                    onClick={() => {
-                      const choice = pickSnoozePreset(
-                        presets,
-                        preset.id,
-                        props.timestampFormat,
-                        environmentId,
-                        m,
-                      );
-                      if (choice) props.onSnooze(choice);
-                    }}
-                  >
-                    {preset.label}
-                    <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
-                  </MenuItem>
-                ))}
-                {presets.length ? <MenuSeparator /> : null}
+          ) : null}
+          <MenuSub>
+            <MenuSubTrigger
+              disabled={
+                !props.canSettle || !members.every((t) => canSnooze(t, { now: snoozeGateNow }))
+              }
+            >
+              <ClockIcon />
+              {snoozed ? gt`Edit snooze time` : <T>Snooze group</T>}
+            </MenuSubTrigger>
+            <MenuSubPopup>
+              {presets.map((preset) => (
                 <MenuItem
-                  onClick={async () => {
-                    const choice = await requestCustomSnooze();
+                  key={preset.id}
+                  onClick={() => {
+                    const choice = pickSnoozePreset(
+                      presets,
+                      preset.id,
+                      props.timestampFormat,
+                      environmentId,
+                      m,
+                    );
                     if (choice) props.onSnooze(choice);
                   }}
                 >
-                  <T>Custom…</T>
+                  {preset.label}
+                  <MenuItemDetail>{preset.whenLabel}</MenuItemDetail>
                 </MenuItem>
-              </MenuSubPopup>
-            </MenuSub>
-          )}
+              ))}
+              {presets.length ? <MenuSeparator /> : null}
+              <MenuItem
+                onClick={async () => {
+                  const choice = await requestCustomSnooze(sharedWake);
+                  if (choice) props.onSnooze(choice);
+                }}
+              >
+                <T>Custom…</T>
+              </MenuItem>
+            </MenuSubPopup>
+          </MenuSub>
           <MenuSeparator />
           <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
             <PencilIcon />
