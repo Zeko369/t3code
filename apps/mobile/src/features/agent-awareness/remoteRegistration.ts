@@ -518,7 +518,8 @@ export function armAgentAwarenessLiveActivityForLocalWork(input: {
   readonly threadTitle: string;
   readonly projectTitle: string;
 }): void {
-  if (!canRegisterRemoteLiveActivities() || !relayTokenProvider) {
+  // Only pushes move a Live Activity past its first state.
+  if (!canRegisterRemoteLiveActivities() || !supportsAgentAwarenessPush() || !relayTokenProvider) {
     return;
   }
   if (!environmentPublishesAgentActivity(input.environmentId)) {

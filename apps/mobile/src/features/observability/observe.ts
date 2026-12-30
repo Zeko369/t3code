@@ -5,7 +5,10 @@ import { Observe } from "expo-observe";
 const relayUrl: unknown = Constants.expoConfig?.extra?.relay?.url;
 const appVariant: unknown = Constants.expoConfig?.extra?.appVariant;
 
-export const crashReportingAvailable = typeof relayUrl === "string" && relayUrl.trim() !== "";
+export const crashReportingAvailable =
+  typeof relayUrl === "string" &&
+  relayUrl.trim() !== "" &&
+  Constants.expoConfig?.extra?.iosTeamOverrideBuild !== true;
 
 interface PromiseRejectionTracker {
   readonly enablePromiseRejectionTracker?: (options: {

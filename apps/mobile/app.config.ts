@@ -19,11 +19,16 @@ const runtimeVersionPolicy =
 const personalTeamBundleIdentifier = repoEnv.T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
+// A build signed by another paid Apple team, installed beside the store app. T3's relay, its
+// associated domains and Clerk's native Apple sign-in only accept T3's team, so those are left out.
+const iosTeamOverride = resolveIosTeamOverride();
+
 // Compiled into the native project. Without a relay, Observe's native side could dispatch to
 // Expo's own ingest before observe.ts turns it off; `.invalid` never resolves (RFC 6761).
-const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
-  ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
-  : "https://observe.invalid";
+const observeEndpointUrl =
+  repoEnv.T3CODE_RELAY_URL?.trim() && iosTeamOverride === null
+    ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
+    : "https://observe.invalid";
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
@@ -111,12 +116,36 @@ function resolveAppVariant(value: string | undefined): AppVariant {
   }
 }
 
+function resolveIosTeamOverride() {
+  const teamId = repoEnv.T3CODE_IOS_TEAM_ID?.trim();
+  const bundleIdentifier = repoEnv.T3CODE_IOS_BUNDLE_ID?.trim();
+  const appName = repoEnv.T3CODE_IOS_APP_NAME?.trim();
+  const scheme = repoEnv.T3CODE_IOS_URL_SCHEME?.trim();
+  if (!teamId && !bundleIdentifier && !appName && !scheme) return null;
+  if (
+    !teamId ||
+    !appName ||
+    !bundleIdentifier ||
+    !IOS_BUNDLE_IDENTIFIER_PATTERN.test(bundleIdentifier) ||
+    !scheme ||
+    !/^[a-z][a-z0-9+.-]*$/.test(scheme)
+  ) {
+    throw new Error(
+      "Set T3CODE_IOS_TEAM_ID, T3CODE_IOS_BUNDLE_ID (such as com.example.t3code), T3CODE_IOS_APP_NAME and T3CODE_IOS_URL_SCHEME together.",
+    );
+  }
+  if (isIosPersonalTeamBuild) {
+    throw new Error("T3CODE_IOS_TEAM_ID and T3CODE_IOS_PERSONAL_TEAM cannot be combined.");
+  }
+  return { teamId, bundleIdentifier, appName, scheme };
+}
+
 const variant = VARIANT_CONFIG[APP_VARIANT];
 // Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
 const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
-  : variant.iosBundleIdentifier;
+  : (iosTeamOverride?.bundleIdentifier ?? variant.iosBundleIdentifier);
 
 const dmSansFonts = {
   regular: "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",
@@ -134,7 +163,7 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
   {
     bundleIdentifier: `${iosBundleIdentifier}.widgets`,
     groupIdentifier: `group.${iosBundleIdentifier}`,
-    enablePushNotifications: true,
+    enablePushNotifications: iosTeamOverride === null,
     // Frequent updates need the iOS entitlement to avoid early throttling.
     frequentUpdates: true,
     enableAndroid: true,
@@ -237,10 +266,10 @@ const microphonePermission =
   "Allow T3 Code to use your microphone for voice input and video recording.";
 
 const config: ExpoConfig = {
-  name: variant.appName,
+  name: iosTeamOverride?.appName ?? variant.appName,
   slug: "t3-code",
   platforms: ["ios", "android"],
-  scheme: variant.scheme,
+  scheme: iosTeamOverride?.scheme ?? variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.6.3",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -261,12 +290,16 @@ const config: ExpoConfig = {
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: "ARK85ZXQ4Z",
-    associatedDomains: [
-      `applinks:${variant.relyingParty}`,
-      `webcredentials:${variant.relyingParty}`,
-      `applinks:${HOSTED_APP_HOST}`,
-    ],
+    appleTeamId: iosTeamOverride?.teamId ?? "ARK85ZXQ4Z",
+    ...(iosTeamOverride === null
+      ? {
+          associatedDomains: [
+            `applinks:${variant.relyingParty}`,
+            `webcredentials:${variant.relyingParty}`,
+            `applinks:${HOSTED_APP_HOST}`,
+          ],
+        }
+      : {}),
     entitlements: {
       "keychain-access-groups": [`$(AppIdentifierPrefix)${iosBundleIdentifier}`],
     },
@@ -332,6 +365,9 @@ const config: ExpoConfig = {
     favicon: variant.assets.appIcon,
   },
   plugins: [
+    ...((iosTeamOverride === null
+      ? []
+      : [["./plugins/withIosTeamOverride.cjs", iosTeamOverride.teamId]]) as [string, string][]),
     "expo-asset",
     [
       "expo-font",
@@ -390,7 +426,13 @@ const config: ExpoConfig = {
       },
     ],
     // Gate Clerk here: withoutIosPersonalTeamCapabilities runs too early to strip its entitlement.
-    ["@clerk/expo", { theme: "./clerk-theme.json", appleSignIn: !isIosPersonalTeamBuild }],
+    [
+      "@clerk/expo",
+      {
+        theme: "./clerk-theme.json",
+        appleSignIn: !isIosPersonalTeamBuild && iosTeamOverride === null,
+      },
+    ],
     "expo-web-browser",
     [
       "expo-quick-actions",
@@ -499,6 +541,7 @@ const config: ExpoConfig = {
   extra: {
     appVariant: APP_VARIANT,
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
+    iosTeamOverrideBuild: iosTeamOverride !== null,
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,
     },

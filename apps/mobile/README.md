@@ -119,6 +119,12 @@ T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.t3code \
 vp run ios:release
 ```
 
+To sign with another paid Apple team and install beside the store app, set `T3CODE_IOS_TEAM_ID`,
+`T3CODE_IOS_BUNDLE_ID`, `T3CODE_IOS_APP_NAME` and `T3CODE_IOS_URL_SCHEME` together. These builds keep
+the widgets and share extension but leave out push, universal links and native Sign in with Apple,
+which only work for T3's team. Set `T3CODE_MOBILE_UPDATES_ENABLED=0` so upstream's update server
+cannot replace your code.
+
 Build and run the local iOS preview app:
 
 ```bash
