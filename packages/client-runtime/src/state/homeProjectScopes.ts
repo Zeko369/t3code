@@ -207,6 +207,16 @@ export function sortHomeProjectScopes(input: {
   );
 }
 
+/** The project filter's choices, most recently active first. */
+export function homeProjectFilterChoices(
+  scopes: ReadonlyArray<HomeProjectScope>,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+): ReadonlyArray<HomeProjectScope> {
+  return pickableProjectGroups(
+    sortHomeProjectScopes({ scopes, threads, pendingTasks: [], projectSortOrder: "updated_at" }),
+  );
+}
+
 /** Home's project order across every environment, in the shape `sortProjectsByGroupOrder` takes. */
 export function homeProjectGroupOrder(
   input: {

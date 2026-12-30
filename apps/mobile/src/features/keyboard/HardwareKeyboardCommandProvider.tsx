@@ -27,7 +27,7 @@ import { useQuietThreadShell } from "../../state/entities";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
 import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
-import { CommandPalette } from "./CommandPalette";
+import { CommandPalette, type CommandPaletteMode } from "./CommandPalette";
 import {
   dispatchHardwareKeyboardCommand,
   getRegisteredHardwareKeyboardCommands,
@@ -58,8 +58,8 @@ export function HardwareKeyboardCommandProvider({
 }: PropsWithChildren<{ readonly pathname: string }>) {
   const navigation = useNavigation();
   const messages = useMessages();
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const closePalette = useCallback(() => setPaletteOpen(false), []);
+  const [paletteMode, setPaletteMode] = useState<CommandPaletteMode | null>(null);
+  const closePalette = useCallback(() => setPaletteMode(null), []);
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   // Quiet, so a streaming thread does not rebuild the copy target, `onCommand` and the palette.
   const activeThread = useQuietThreadShell(activeThreadRef);
@@ -118,6 +118,7 @@ export function HardwareKeyboardCommandProvider({
     commands.add("newTask");
     commands.add("commandPalette");
     commands.add("arrangeThreads");
+    commands.add("filterProjects");
     if (pathname !== "/" && !pathname.startsWith("/threads/")) {
       for (const command of commands) {
         if (command.startsWith("thread.jump.")) commands.delete(command);
@@ -141,7 +142,11 @@ export function HardwareKeyboardCommandProvider({
         return;
       }
       if (command === "commandPalette") {
-        setPaletteOpen(true);
+        setPaletteMode("all");
+        return;
+      }
+      if (command === "filterProjects") {
+        setPaletteMode("projectFilter");
         return;
       }
       if (dispatchHardwareKeyboardCommand(command)) return;
@@ -208,10 +213,15 @@ export function HardwareKeyboardCommandProvider({
 
   const palette = useMemo(
     () =>
-      paletteOpen ? (
-        <CommandPalette pathname={pathname} onClose={closePalette} onCommand={onCommand} />
+      paletteMode !== null ? (
+        <CommandPalette
+          initialMode={paletteMode}
+          pathname={pathname}
+          onClose={closePalette}
+          onCommand={onCommand}
+        />
       ) : null,
-    [closePalette, onCommand, paletteOpen, pathname],
+    [closePalette, onCommand, paletteMode, pathname],
   );
 
   return (

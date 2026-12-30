@@ -1693,6 +1693,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         return when (event.keyCode) {
           KeyEvent.KEYCODE_I -> "toggleInspector"
           KeyEvent.KEYCODE_O -> "arrangeThreads"
+          KeyEvent.KEYCODE_P -> "filterProjects"
           else -> null
         }
       }

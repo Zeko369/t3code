@@ -10,14 +10,19 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
+  useEffect,
   useReducer,
   useRef,
   useState,
 } from "react";
 
+import { dispatchCommandPalette, getCommandPaletteOpener } from "~/commandPaletteStore";
 import { useOrderWhileOpen } from "~/hooks/useOrderWhileOpen";
 import { useProjectPin } from "~/hooks/useProjectGroupUpdate";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { shortcutLabelForCommand } from "~/keybindings";
+import { canReturnFocusTo } from "~/lib/workspaceFocus";
+import { registerCommands, registerMenuAction } from "~/shortcuts/dispatcher";
 import type { SidebarProjectSnapshot } from "~/sidebarProjectGrouping";
 import { textDirection } from "~/textDirection";
 import { SidebarEnvironmentFilter } from "./SidebarEnvironmentFilter";
@@ -28,6 +33,7 @@ import { isProjectPinShortcut, ProjectPinButton } from "../ProjectPinButton";
 import { ADD_PROJECT_SCOPE_ITEM_VALUE, reduceSidebarProjectScopeMenuState } from "../Sidebar.logic";
 import { useVirtualizedCombobox, VirtualizedComboboxList } from "../VirtualizedComboboxList";
 import { Button } from "../ui/button";
+import { useSidebar } from "../ui/sidebar";
 import {
   Combobox,
   ComboboxEmpty,
@@ -40,6 +46,10 @@ import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { SidebarHeaderIconButton } from "./SidebarThreadHeader";
 
 const ALL_PROJECTS_SCOPE_VALUE = "all";
+
+// Behind a dialog (Settings included) the sidebar is inert. The palette closes itself first.
+const BLOCKING_DIALOG =
+  '[data-slot$="dialog-popup"]:not([data-slot="command-dialog-popup"]):is([data-open],[data-ending-style])';
 
 const EMPTY_PROJECT_GROUP_MAP: ReadonlyMap<string, SidebarProjectSnapshot> = new Map();
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
@@ -127,6 +137,10 @@ export function SidebarProjectScopeMenu({
     scopedProjectGroups.length > 0
       ? gt`Projects: ${{ projects: scopedProjectGroups.map((project) => project.displayName).join(", ") }}`
       : gt`Projects`;
+  const triggerLabel = filtered
+    ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
+    : projectLabel;
+  const shortcutLabel = shortcutLabelForCommand(keybindings, "sidebar.projectFilter");
   const [menuState, dispatchMenu] = useReducer(reduceSidebarProjectScopeMenuState, {
     open: false,
     query: "",
@@ -138,6 +152,49 @@ export function SidebarProjectScopeMenu({
   const combobox = useVirtualizedCombobox();
   // Safari may click after Ctrl+click opens settings; suppress that selection until the picker reopens.
   const suppressNextScopeChangeRef = useRef(false);
+  const { isMobile, setOpen: setSidebarOpen, setOpenMobile } = useSidebar();
+  // Where the shortcut or the palette was used from; focus goes back there, not to the trigger.
+  const openerRef = useRef<HTMLElement | null>(null);
+
+  const setMenuOpen = (open: boolean) => {
+    if (open) {
+      suppressNextScopeChangeRef.current = false;
+      setPopupMounted(true);
+    } else {
+      combobox.clearHighlight();
+    }
+    dispatchMenu({ type: "open-changed", open });
+  };
+  const toggleFromCommand = useStableCallback(() => {
+    if (menuState.open) {
+      setMenuOpen(false);
+      return;
+    }
+    if (document.querySelector(BLOCKING_DIALOG)) return;
+    openerRef.current =
+      getCommandPaletteOpener() ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    dispatchCommandPalette({ _tag: "SetOpen", open: false });
+    if (isMobile) setOpenMobile(true);
+    else setSidebarOpen(true);
+    setMenuOpen(true);
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers the window shortcut and the action the palette and desktop browser tabs send
+  useEffect(() => {
+    const disposers = [
+      registerCommands({
+        "sidebar.projectFilter": (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) toggleFromCommand();
+        },
+      }),
+      registerMenuAction("sidebar.projectFilter", toggleFromCommand),
+    ];
+    return () => {
+      for (const dispose of disposers) dispose();
+    };
+  }, [toggleFromCommand]);
 
   // Keeping string keys available while closed lets Base UI track selectedIndex before open
   // without allocating row maps or search sets.
@@ -235,12 +292,8 @@ export function SidebarProjectScopeMenu({
       open={menuState.open}
       onOpenChange={(open, eventDetails) => {
         if (eventDetails.isCanceled) return;
-        if (open) {
-          suppressNextScopeChangeRef.current = false;
-          setPopupMounted(true);
-        }
-        if (!open) combobox.clearHighlight();
-        dispatchMenu({ type: "open-changed", open });
+        if (open) openerRef.current = null;
+        setMenuOpen(open);
       }}
       onOpenChangeComplete={(open) => {
         if (!open) setPopupMounted(false);
@@ -273,11 +326,8 @@ export function SidebarProjectScopeMenu({
         ref={triggerRef}
         render={
           <SidebarHeaderIconButton
-            label={
-              filtered
-                ? gt`${{ projects: projectLabel }} · ${{ environments: environmentLabel }}`
-                : projectLabel
-            }
+            label={triggerLabel}
+            tooltip={shortcutLabel ? `${triggerLabel} (${shortcutLabel})` : triggerLabel}
           />
         }
       >
@@ -326,7 +376,18 @@ export function SidebarProjectScopeMenu({
         align="start"
         collisionAvoidance={{ side: "flip", align: "shift" }}
         className="w-[min(18rem,var(--available-width))] overflow-hidden"
-        finalFocus={(closeType) => closeType === "keyboard"}
+        finalFocus={(closeType) => {
+          const opener = openerRef.current;
+          // Closing with the shortcut reports no interaction type.
+          if (
+            opener !== null &&
+            (closeType === "keyboard" || closeType === "") &&
+            canReturnFocusTo(opener)
+          ) {
+            return opener;
+          }
+          return closeType === "keyboard";
+        }}
         render={<TooltipScrollDismissArea holdPositionOnExit />}
       >
         <ComboboxSearchInput

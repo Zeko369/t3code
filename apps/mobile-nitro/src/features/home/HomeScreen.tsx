@@ -64,14 +64,11 @@ import {
   homeProjectIconFallbacksByKey,
   resolveHomeProjectFilterScope,
   resolveProjectFolderNewThreadProject,
-  sortHomeProjectScopes,
+  homeProjectFilterChoices,
   toProjectFolderGroups,
   type HomeProjectScope,
 } from "@t3tools/client-runtime/state/home-project-scopes";
-import {
-  pickableProjectGroups,
-  sameProjects,
-} from "@t3tools/client-runtime/state/project-grouping";
+import { sameProjects } from "@t3tools/client-runtime/state/project-grouping";
 import { createThreadRowProviderInstanceResolver } from "@t3tools/client-runtime/state/thread-provider-instance";
 import {
   MOBILE_DEFAULT_STORED_LAYOUT,
@@ -745,15 +742,7 @@ function ChatsContent() {
     [projects, environmentFilter, projectGroupingMode, m],
   );
   const projectOptions = useMemo(
-    () =>
-      pickableProjectGroups(
-        sortHomeProjectScopes({
-          scopes: projectScopes,
-          threads,
-          pendingTasks: [],
-          projectSortOrder: "updated_at",
-        }),
-      ),
+    () => homeProjectFilterChoices(projectScopes, threads),
     [projectScopes, threads],
   );
   const projectScope = resolveHomeProjectFilterScope(projectScopes, projects, {

@@ -194,3 +194,21 @@ it("widens the header icon buttons' touch targets without covering each other", 
   const edge = projects.getBoundingClientRect();
   expect(hit(edge.right - 2, edge.top + edge.height / 2)).toBe(projects);
 });
+
+it("filters the sidebar by project from the keyboard without switching threads", async () => {
+  const { app, router } = await openSearchApp([], {
+    extraProjects: [{ id: ProjectId.make("backend"), title: "Backend" }],
+  });
+  await using _app = app;
+  await expect.element(page.getByRole("combobox", { name: "Projects" })).toBeVisible();
+  const modifier = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+  await userEvent.keyboard(`{${modifier}>}{Alt>}p{/Alt}{/${modifier}}`);
+  const picker = page.getByPlaceholder("Search projects...");
+  await expect.element(picker).toHaveFocus();
+  await userEvent.keyboard("Back");
+  await expect.element(page.getByRole("option", { name: /Backend/ })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(picker).not.toBeInTheDocument();
+  await expect.element(page.getByRole("combobox", { name: /Projects: Backend/ })).toBeVisible();
+  expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+});

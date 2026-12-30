@@ -12,6 +12,7 @@ export type HardwareKeyboardCommand =
   | "paletteSubmit"
   | "paletteDismiss"
   | "newTask"
+  | "filterProjects"
   | "focusSearch"
   | "back"
   | "agents"

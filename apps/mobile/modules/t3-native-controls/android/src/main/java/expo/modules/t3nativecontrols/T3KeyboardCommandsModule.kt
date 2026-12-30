@@ -99,7 +99,11 @@ class T3KeyboardCommandsView(
     }
 
   private fun altCommandFor(keyCode: Int): String? =
-    if (keyCode == KeyEvent.KEYCODE_O) "arrangeThreads" else null
+    when (keyCode) {
+      KeyEvent.KEYCODE_O -> "arrangeThreads"
+      KeyEvent.KEYCODE_P -> "filterProjects"
+      else -> null
+    }
 
   private fun plainCommandFor(keyCode: Int): String? =
     if (keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_9) {

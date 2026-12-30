@@ -72,6 +72,7 @@ const MAIN_WINDOW_COMMANDS = [
   "commandPalette.toggle",
   "filePicker.toggle",
   "projectSearch.toggle",
+  "sidebar.projectFilter",
   "chat.new",
   "chat.newLocal",
   "chat.newWithoutProject",

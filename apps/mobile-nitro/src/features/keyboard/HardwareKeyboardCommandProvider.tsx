@@ -85,6 +85,7 @@ export function HardwareKeyboardCommandProvider() {
     commands.add("commandPalette");
     commands.add("newTask");
     commands.add("arrangeThreads");
+    commands.add("filterProjects");
     if (
       activeRoute.name !== "Chats" &&
       activeRoute.name !== "OverflowChats" &&
@@ -117,6 +118,10 @@ export function HardwareKeyboardCommandProvider() {
       if (handleCommandPaletteKey(command)) return;
       if (command === "commandPalette") {
         openCommandPalette();
+        return;
+      }
+      if (command === "filterProjects") {
+        openCommandPalette("projectFilter");
         return;
       }
       if (dispatchHardwareKeyboardCommand(command)) return;

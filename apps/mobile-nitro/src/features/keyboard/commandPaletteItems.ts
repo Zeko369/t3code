@@ -26,6 +26,8 @@ export interface CommandPaletteItem {
   readonly threadSearch?: ThreadSearchSubject;
   /** Listed last in its group, as the thread already open. */
   readonly secondary?: boolean;
+  /** Runs inside the palette, which stays open. */
+  readonly keepOpen?: boolean;
   readonly run: () => void;
 }
 

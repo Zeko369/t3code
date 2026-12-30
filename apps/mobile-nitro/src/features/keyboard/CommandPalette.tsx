@@ -1,7 +1,12 @@
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadCanChangeProject } from "@t3tools/client-runtime/state/peerLinks";
-import { homeProjectGroupOrder } from "@t3tools/client-runtime/state/home-project-scopes";
+import {
+  buildHomeProjectScopes,
+  homeProjectFilterChoices,
+  homeProjectGroupOrder,
+  resolveHomeProjectFilterScope,
+} from "@t3tools/client-runtime/state/home-project-scopes";
 import {
   sameProjectGroupOrder,
   sortProjectsByGroupOrder,
@@ -67,11 +72,12 @@ import {
   openAppLink,
   openNewChatWithDraft,
   openTabDetail,
+  showActiveSidebar,
 } from "../../navigation/rootNavigation.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { beginNewChat, newChatDraftAtom, selectNewChatProject } from "../../state/newChat.ts";
 import { readNewThreadProject } from "../../state/newThreadProject.ts";
-import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
+import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { useThreadSearch } from "../../state/threadList.ts";
@@ -100,6 +106,7 @@ import { type HardwareKeyboardCommand, threadJumpIndex } from "./hardwareKeyboar
 
 export const PALETTE_HARDWARE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
+  "filterProjects",
   "paletteDismiss",
   "paletteNext",
   "palettePrevious",
@@ -112,6 +119,10 @@ export const commandPaletteOpenAtom = Atom.make(false).pipe(
   Atom.withLabel("nitro:command-palette-open"),
 );
 
+/** `projectFilter` lists only projects; picking one narrows the thread list to it. */
+type CommandPaletteMode = "all" | "projectFilter";
+
+const modeAtom = Atom.make<CommandPaletteMode>("all").pipe(Atom.keepAlive);
 const queryAtom = Atom.make("").pipe(Atom.keepAlive);
 const openedAtAtom = Atom.make(0).pipe(Atom.keepAlive);
 const selectionAtom = Atom.make<string | null>(null).pipe(Atom.keepAlive);
@@ -120,6 +131,8 @@ const ACTION_ICONS: Readonly<Record<string, string>> = {
   newTask: "square.and.pencil",
   newThread: "square.and.pencil",
   addProject: "folder.badge.plus",
+  filterByProject: "line.3.horizontal.decrease",
+  "filter:all": "folder",
   settings: "gearshape",
   appearance: "paintbrush",
   toggleBoringSidebar: "folder",
@@ -143,6 +156,7 @@ const ACTION_ICONS: Readonly<Record<string, string>> = {
 };
 
 const ROW_MIN_HEIGHT = 50;
+const projectFilterItemKey = (projectKey: string | null) => `filter:${projectKey ?? "all"}`;
 
 function itemIcon(item: CommandPaletteItem): string {
   if (item.kind === "thread") return "text.bubble";
@@ -289,9 +303,42 @@ let paletteKeyDispatcher: ((command: HardwareKeyboardCommand) => void) | null = 
 let paletteCommandRunner: ((command: HardwareKeyboardCommand) => void) | null = null;
 let pendingAfterDismiss: (() => void) | null = null;
 
+function showProjectFilter() {
+  appAtomRegistry.set(modeAtom, "projectFilter");
+  appAtomRegistry.set(queryAtom, "");
+  appAtomRegistry.set(selectionAtom, null);
+}
+
 function closeWithAction(action?: () => void) {
   pendingAfterDismiss = action ?? null;
   dismissCommandPalette();
+}
+
+/** Uncontrolled, so each mode mounts its own and drops the text typed before the switch. */
+function PaletteInput({ mode }: { readonly mode: CommandPaletteMode }) {
+  const m = useMessages();
+  const inputRef = useRef<TextInputRef | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => inputRef.current?.focus(), 60);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <TextInput
+      ref={inputRef}
+      placeholder={
+        mode === "projectFilter"
+          ? m(msg("Search projects"))
+          : m(msg("Search commands, projects, and threads…"))
+      }
+      onTextChanged={(change) => {
+        appAtomRegistry.set(queryAtom, change.text);
+        appAtomRegistry.set(selectionAtom, null);
+      }}
+      layout={{ flex: 1, height: Platform.OS === "android" ? 48 : 34 }}
+    />
+  );
 }
 
 /** The sheet's root outlives a dismissal; its content mounts only while open, so nothing subscribes after. */
@@ -315,14 +362,32 @@ function OpenCommandPaletteContent() {
   const threads = useAtomValue(paletteThreadShellsAtom);
   const draft = useAtomValue(newChatDraftAtom);
   const boringSidebarEnabled = useAtomValue(preferencesAtom, (prefs) => prefs.boringSidebarEnabled);
+  const projectGroupingMode = useAtomValue(preferencesAtom, (prefs) => prefs.projectGroupingMode);
+  const savedFilters = useAtomValue(preferencesAtom, (prefs) => prefs.threadListFilters);
+  const mode = useAtomValue(modeAtom);
+  const filterEnvironmentId =
+    savedFilters.environmentId !== null && presentationById.has(savedFilters.environmentId)
+      ? savedFilters.environmentId
+      : null;
+  const projectScopes = useMemo(
+    () =>
+      buildHomeProjectScopes(
+        { projects, environmentId: filterEnvironmentId, projectGroupingMode },
+        m,
+      ),
+    [filterEnvironmentId, m, projectGroupingMode, projects],
+  );
+  const filteredProjectItemKey = projectFilterItemKey(
+    resolveHomeProjectFilterScope(projectScopes, projects, {
+      selectedProjectKey: savedFilters.projectKey,
+      projectGroupingMode,
+    })?.key ?? null,
+  );
 
-  const selection = useAtomValue(selectionAtom);
-  const inputRef = useRef<TextInputRef | null>(null);
-
-  useEffect(() => {
-    const timer = setTimeout(() => inputRef.current?.focus(), 60);
-    return () => clearTimeout(timer);
-  }, []);
+  // Until the user moves or types, the project the list already shows is highlighted.
+  const selection =
+    useAtomValue(selectionAtom) ??
+    (mode === "projectFilter" && query === "" ? filteredProjectItemKey : null);
 
   const activeThreadRef: ScopedThreadRef | null = activeRoute.threadRef;
   const activeThread = useAtomValue(
@@ -362,7 +427,7 @@ function OpenCommandPaletteContent() {
 
   const search = useThreadSearch(
     searchEnvironmentIds,
-    query.startsWith(">") ? "" : query,
+    mode === "projectFilter" || query.startsWith(">") ? "" : query,
     environmentLabels ? { environmentLabels } : {},
   );
 
@@ -403,6 +468,28 @@ function OpenCommandPaletteContent() {
   );
 
   const items = useMemo((): CommandPaletteItem[] => {
+    if (mode === "projectFilter") {
+      const filterItem = (projectKey: string | null, title: string): CommandPaletteItem => ({
+        key: projectFilterItemKey(projectKey),
+        kind: "action",
+        title,
+        searchTerms: [],
+        run: () => {
+          void savePreferences({
+            threadListFilters: { ...readPreferences().threadListFilters, projectKey },
+          });
+          openAppLink({ kind: "chats" });
+          showActiveSidebar();
+        },
+      });
+      return [
+        filterItem(null, m(msg("All projects"))),
+        ...homeProjectFilterChoices(projectScopes, threads).map((scope) => ({
+          ...filterItem(scope.key, scope.title),
+          project: scope.representative,
+        })),
+      ];
+    }
     const runCommand = (cmd: HardwareKeyboardCommand) => paletteCommandRunner?.(cmd);
     const actions: CommandPaletteItem[] = [
       {
@@ -418,6 +505,14 @@ function OpenCommandPaletteContent() {
         title: m(msg("Add project")),
         searchTerms: ["folder", "clone", "repository", "git"],
         run: () => openTabDetail("Chats", "AddProject"),
+      },
+      {
+        key: "filterByProject",
+        kind: "action",
+        title: m(msg("Filter by project")),
+        searchTerms: ["filter", "only", "show", "scope", "threads"],
+        keepOpen: true,
+        run: showProjectFilter,
       },
       {
         key: "settings",
@@ -685,8 +780,10 @@ function OpenCommandPaletteContent() {
     canTriage,
     labelByEnvironmentId,
     m,
+    mode,
     presentations.length,
     projectOrder,
+    projectScopes,
     projects,
     threads,
     triageEnvironmentId,
@@ -785,17 +882,24 @@ function OpenCommandPaletteContent() {
 
   const handlersRef = useRef<PaletteHandlers>({ select: () => {} });
   useLayoutEffect(() => {
-    handlersRef.current = {
-      select: (item) => closeWithAction(() => runResult(item)),
+    const pick = (item: CommandPaletteResult | undefined) => {
+      if (!item) return;
+      if (item.keepOpen) item.run();
+      else closeWithAction(() => runResult(item));
     };
+    handlersRef.current = { select: pick };
     paletteKeyDispatcher = (command) => {
       if (command === "commandPalette" || command === "paletteDismiss") {
         closeWithAction();
         return;
       }
+      if (command === "filterProjects") {
+        if (mode === "projectFilter") closeWithAction();
+        else showProjectFilter();
+        return;
+      }
       if (command === "paletteSubmit") {
-        const chosen = results[selectedIndex];
-        if (chosen) closeWithAction(() => runResult(chosen));
+        pick(results[selectedIndex]);
         return;
       }
       if (command === "paletteNext" || command === "palettePrevious") {
@@ -808,10 +912,7 @@ function OpenCommandPaletteContent() {
         return;
       }
       const jump = threadJumpIndex(command);
-      if (jump >= 0) {
-        const picked = results[jump];
-        if (picked) closeWithAction(() => runResult(picked));
-      }
+      if (jump >= 0) pick(results[jump]);
     };
   });
 
@@ -950,16 +1051,7 @@ function OpenCommandPaletteContent() {
             size={Platform.OS === "android" ? 20 : 15}
             color={theme.muted}
           />
-          <TextInput
-            ref={inputRef}
-            defaultValue={query}
-            placeholder={m(msg("Search commands, projects, and threads…"))}
-            onTextChanged={(change) => {
-              appAtomRegistry.set(queryAtom, change.text);
-              appAtomRegistry.set(selectionAtom, null);
-            }}
-            layout={{ flex: 1, height: Platform.OS === "android" ? 48 : 34 }}
-          />
+          <PaletteInput key={mode} mode={mode} />
         </View>
         <List
           dataSource={dataSource}
@@ -1015,8 +1107,9 @@ export function handleCommandPaletteKey(command: HardwareKeyboardCommand): boole
   return true;
 }
 
-export function openCommandPalette(): void {
+export function openCommandPalette(mode: CommandPaletteMode = "all"): void {
   if (appAtomRegistry.get(commandPaletteOpenAtom)) return;
+  appAtomRegistry.set(modeAtom, mode);
   appAtomRegistry.set(queryAtom, "");
   appAtomRegistry.set(selectionAtom, null);
   appAtomRegistry.set(openedAtAtom, Date.now());

@@ -43,6 +43,9 @@ public final class T3KeyboardCommandsView: ExpoView {
       isPad
         ? enabledCommand("commandPalette", input: "k", modifiers: .command, action: #selector(openCommandPalette), title: "Command Palette")
         : enabledCommand("focusSearch", input: "k", modifiers: .command, action: #selector(focusSearch), title: "Focus Search"),
+      isPad
+        ? enabledCommand("filterProjects", input: "p", modifiers: [.command, .alternate], action: #selector(filterProjects), title: "Filter by Project")
+        : nil,
       enabledCommand("paletteNext", input: UIKeyCommand.inputDownArrow, modifiers: [], action: #selector(paletteNext), title: "Next Result"),
       enabledCommand("palettePrevious", input: UIKeyCommand.inputUpArrow, modifiers: [], action: #selector(palettePrevious), title: "Previous Result"),
       enabledCommand("paletteDismiss", input: UIKeyCommand.inputEscape, modifiers: [], action: #selector(paletteDismiss), title: "Close Command Palette"),
@@ -151,6 +154,7 @@ public final class T3KeyboardCommandsView: ExpoView {
 
   @objc private func newTask() { emit("newTask") }
   @objc private func openCommandPalette() { emit("commandPalette") }
+  @objc private func filterProjects() { emit("filterProjects") }
   @objc private func paletteNext() { emit("paletteNext") }
   @objc private func palettePrevious() { emit("palettePrevious") }
   @objc private func paletteDismiss() { emit("paletteDismiss") }

@@ -78,6 +78,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  ListFilterIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -93,7 +94,9 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
+import { dispatchMenuAction } from "../shortcuts/dispatcher";
 import { openThreadFind } from "./chat/threadFindStore";
+import { isAppModalPage } from "./sidebar/mainAppLocation";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
 import { previewBridge } from "./preview/previewBridge";
@@ -1953,6 +1956,19 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push(changeAppearanceItem);
 
   actionItems.push(themeEditorItem);
+
+  // Settings and Usage cover the sidebar, so there is no filter to open there.
+  if (projects.length > 0 && !isAppModalPage(pathname)) {
+    actionItems.push({
+      kind: "action",
+      value: "action:filter-by-project",
+      searchTerms: ["filter", "project", "sidebar", "only", "show", "scope", "focus"],
+      title: gt`Filter sidebar by project`,
+      icon: <ListFilterIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "sidebar.projectFilter",
+      run: async () => dispatchMenuAction("sidebar.projectFilter"),
+    });
+  }
 
   actionItems.push({
     kind: "action",

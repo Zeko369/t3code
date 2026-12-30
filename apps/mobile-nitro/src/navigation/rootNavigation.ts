@@ -192,6 +192,14 @@ export function canToggleActiveSidebar(): boolean {
   return controller !== null && !controller.isCollapsed();
 }
 
+/** Shows the active split navigator's sidebar column if it is hidden. */
+export function showActiveSidebar(): void {
+  const active = activeTabEntry();
+  const controller = active === undefined ? null : getTabSplitController(active.name);
+  if (controller === null || controller.isCollapsed()) return;
+  if (controller.displayMode() === "detailOnly") controller.showSidebar();
+}
+
 /** Toggles the active split navigator's sidebar column. */
 export function toggleActiveSidebar(): boolean {
   const active = activeTabEntry();

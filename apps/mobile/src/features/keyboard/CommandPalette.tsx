@@ -3,6 +3,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
 import { useNavigation } from "@react-navigation/native";
 import {
+  buildHomeProjectScopes,
+  homeProjectFilterChoices,
+  resolveHomeProjectFilterScope,
+} from "@t3tools/client-runtime/state/home-project-scopes";
+import {
   filterSearchableThreads,
   leadFor,
   nextShownOrder,
@@ -24,7 +29,7 @@ import { searchMatchHintLabel } from "@t3tools/shared/paletteSearchCopy";
 import { POP_DIRECTIONAL_ISOLATE, textDirectionIsolate } from "@t3tools/shared/textDirection";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -89,22 +94,31 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
+import { useHomeListOptions } from "../home/home-list-options";
 import { useProjectsInSidebarOrder } from "../home/projects-in-sidebar-order";
 import { threadOpens } from "../../state/threadOpens";
 
+/** `projectFilter` lists only projects; picking one narrows the thread list to it. */
+export type CommandPaletteMode = "all" | "projectFilter";
+
 const PALETTE_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "commandPalette",
+  "filterProjects",
   "paletteDismiss",
   "paletteNext",
   "palettePrevious",
   ...THREAD_JUMP_KEYBINDING_COMMANDS,
 ];
 const ROW_MIN_HEIGHT = 50;
+const projectFilterItemKey = (projectKey: string | null) => `filter:${projectKey ?? "all"}`;
 
 const ACTION_ICONS: Record<string, AppSymbolName> = {
   newTask: "square.and.pencil",
   newThread: "square.and.pencil",
   addProject: "folder.badge.plus",
+  filterByProject: "line.3.horizontal.decrease",
+  "filter:all": "folder",
   settings: "gearshape",
   appearance: "paintbrush",
   toggleBoringSidebar: "folder",
@@ -245,13 +259,16 @@ function PaletteRow(props: {
 
 /** Mounted only while open, so the app root does not subscribe to the full thread catalog. */
 export function CommandPalette(props: {
+  readonly initialMode: CommandPaletteMode;
   readonly pathname: string;
   readonly onClose: () => void;
   readonly onCommand: (command: HardwareKeyboardCommand) => void;
 }) {
   const navigation = useNavigation();
   const gt = useGT();
+  const m = useMessages();
   const selectTab = useSelectWorkspaceTab();
+  const { layout: workspaceLayout, revealPrimarySidebar } = useAdaptiveWorkspaceLayout();
   const { themeVariables } = useAppearancePreferences();
   const selectDetail = useSelectWorkspaceDetail();
   const runCommand = props.onCommand;
@@ -267,10 +284,32 @@ export function CommandPalette(props: {
   );
   const environments = useWorkspaceEnvironments();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const { options: listOptions, setSelectedProjectKey } = useHomeListOptions(
+    new Set(environments.map((environment) => environment.environmentId)),
+  );
+  const { selectedEnvironmentId, selectedProjectKey, projectGroupingMode } = listOptions;
+  const projectScopes = useMemo(
+    () =>
+      buildHomeProjectScopes(
+        { projects, environmentId: selectedEnvironmentId, projectGroupingMode },
+        m,
+      ),
+    [m, projectGroupingMode, projects, selectedEnvironmentId],
+  );
+  // Opens on the project the list already shows.
+  const filteredProjectItemKey = projectFilterItemKey(
+    resolveHomeProjectFilterScope(projectScopes, projects, {
+      selectedProjectKey,
+      projectGroupingMode,
+    })?.key ?? null,
+  );
+  const [mode, setMode] = useState(props.initialMode);
   const [query, setQuery] = useState("");
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
-  const [selection, setSelection] = useState<string | null>(null);
+  const [selection, setSelection] = useState<string | null>(
+    mode === "projectFilter" ? filteredProjectItemKey : null,
+  );
   const [visible, setVisible] = useState(true);
   const pendingAction = useRef<(() => void) | null>(null);
   const closing = useRef(false);
@@ -303,7 +342,7 @@ export function CommandPalette(props: {
   );
   const search = useThreadSearch(
     searchEnvironmentIds,
-    query.startsWith(">") ? "" : query,
+    mode === "projectFilter" || query.startsWith(">") ? "" : query,
     environmentLabels === undefined ? {} : { environmentLabels },
   );
   // Without providers, so a provider status push leaves the palette alone.
@@ -334,7 +373,32 @@ export function CommandPalette(props: {
       ),
     [search.matches],
   );
+  const showProjectFilter = useCallback(() => {
+    setMode("projectFilter");
+    setQuery("");
+    setSelection(filteredProjectItemKey);
+  }, [filteredProjectItemKey]);
   const items = useMemo(() => {
+    if (mode === "projectFilter") {
+      const filterItem = (projectKey: string | null, title: string): CommandPaletteItem => ({
+        key: projectFilterItemKey(projectKey),
+        kind: "action",
+        title,
+        searchTerms: [],
+        run: () => {
+          setSelectedProjectKey(projectKey);
+          selectTab("threads");
+          if (workspaceLayout.usesSplitView) revealPrimarySidebar();
+        },
+      });
+      return [
+        filterItem(null, gt`All projects`),
+        ...homeProjectFilterChoices(projectScopes, threads).map((scope) => ({
+          ...filterItem(scope.key, scope.title),
+          project: scope.representative,
+        })),
+      ];
+    }
     const actions: CommandPaletteItem[] = [
       {
         key: "newTask",
@@ -356,6 +420,14 @@ export function CommandPalette(props: {
         title: gt`Add project`,
         searchTerms: ["folder", "clone", "repository", "git"],
         run: () => navigation.navigate("AddProject"),
+      },
+      {
+        key: "filterByProject",
+        kind: "action",
+        title: gt`Filter by project`,
+        searchTerms: ["filter", "only", "show", "scope", "threads"],
+        keepOpen: true,
+        run: showProjectFilter,
       },
       {
         key: "settings",
@@ -612,6 +684,12 @@ export function CommandPalette(props: {
     boringSidebarEnabled,
     savePreferences,
     environments.length,
+    mode,
+    projectScopes,
+    revealPrimarySidebar,
+    setSelectedProjectKey,
+    showProjectFilter,
+    workspaceLayout.usesSplitView,
     canTriage,
     canShareWithGuest,
     canMoveThreads,
@@ -752,17 +830,25 @@ export function CommandPalette(props: {
     dismissFallback.current = setTimeout(handleDismissed, 400);
   }
 
+  function pick(item: CommandPaletteResult | undefined) {
+    if (!item) return;
+    if (item.keepOpen) item.run();
+    else close(() => runResult(item));
+  }
+
   function onCommand(command: HardwareKeyboardCommand) {
     if (command === "commandPalette" || command === "paletteDismiss") {
       close();
+    } else if (command === "filterProjects") {
+      if (mode === "projectFilter") close();
+      else showProjectFilter();
     } else if (command === "paletteNext" || command === "palettePrevious") {
       setSelection(
         results[nextPaletteIndex(selectedIndex, command === "paletteNext" ? 1 : -1, results.length)]
           ?.key ?? null,
       );
     } else {
-      const item = results[threadJumpIndex(command)];
-      if (item) close(() => runResult(item));
+      pick(results[threadJumpIndex(command)]);
     }
   }
 
@@ -813,8 +899,16 @@ export function CommandPalette(props: {
                   />
                   <TextInput
                     ref={inputRef}
-                    accessibilityLabel={gt`Search commands, projects, and threads`}
-                    placeholder={gt`Search commands, projects, and threads…`}
+                    accessibilityLabel={
+                      mode === "projectFilter"
+                        ? gt`Search projects`
+                        : gt`Search commands, projects, and threads`
+                    }
+                    placeholder={
+                      mode === "projectFilter"
+                        ? gt`Search projects`
+                        : gt`Search commands, projects, and threads…`
+                    }
                     placeholderTextColorClassName="accent-placeholder"
                     autoCorrect={false}
                     autoCapitalize="none"
@@ -830,10 +924,7 @@ export function CommandPalette(props: {
                     }}
                     returnKeyType="go"
                     submitBehavior="submit"
-                    onSubmitEditing={() => {
-                      const item = results[selectedIndex];
-                      if (item) close(() => runResult(item));
-                    }}
+                    onSubmitEditing={() => pick(results[selectedIndex])}
                   />
                 </View>
               </View>
@@ -884,7 +975,7 @@ export function CommandPalette(props: {
                       selected={item.key === selectedKey}
                       searchMatch={item.fromMessages ? contentMatchByKey.get(item.key) : undefined}
                       searchQuery={search.query}
-                      onSelect={() => close(() => runResult(item))}
+                      onSelect={() => pick(item)}
                     />
                   </>
                 )}
