@@ -17,9 +17,9 @@ import {
 } from "@t3tools/client-runtime/state/thread-selection";
 import { useRememberThreadSearch } from "./useThreadSearchHistory";
 
-import { useProjects } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { threadListEnvironmentsAtom } from "../../state/presentation";
+import { useProjectsInView, useProjectViewNames } from "../../state/project-view";
 import {
   searchThreadShellsAtom,
   steadyNavigationThreadShellsAtom,
@@ -60,7 +60,8 @@ export function HomeRouteScreen() {
   const { layout, setPrimarySidebarSearchQuery, startNewTask } = useAdaptiveWorkspaceLayout();
   const { primarySidebarSearchQuery } = useWorkspacePaneState();
   const selectDetail = useSelectWorkspaceDetail();
-  const projects = useProjects();
+  const projects = useProjectsInView();
+  const projectViews = useProjectViewNames();
   // Stop rebuilding the streaming thread list while Thread covers Home.
   const visible = useHomeRouteVisible();
   // Split views keep the thread open beside the list, so nothing marks the end of reading it.
@@ -152,6 +153,7 @@ export function HomeRouteScreen() {
     options: listOptions,
     setSelectedEnvironmentId,
     setSelectedProjectKey,
+    setProjectView,
   } = useHomeListOptions(availableEnvironmentIds);
   const selectedEnvironmentId = listOptions.selectedEnvironmentId;
   const projectScopes = useMemo(
@@ -176,7 +178,8 @@ export function HomeRouteScreen() {
   );
   const selectedProjectKey =
     resolveHomeProjectFilterScope(projectScopes, projects, listOptions)?.key ?? null;
-  const selectionResetKey = `${selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${searchQuery.trim()}`;
+  const { projectView } = listOptions;
+  const selectionResetKey = `${projectView ?? ""}:${selectedEnvironmentId ?? "all"}:${selectedProjectKey ?? "all"}:${searchQuery.trim()}`;
   const [lastSelectionResetKey, setLastSelectionResetKey] = useState(selectionResetKey);
   const resetSelection = lastSelectionResetKey !== selectionResetKey;
   if (resetSelection) {
@@ -211,13 +214,17 @@ export function HomeRouteScreen() {
           accessibilityLabel: gt`Search threads`,
         }}
         filter={{
-          customized: selectedEnvironmentId !== null || selectedProjectKey !== null,
+          customized:
+            projectView !== null || selectedEnvironmentId !== null || selectedProjectKey !== null,
           items: buildHomeListFilterMenuItems(
             {
+              projectViews,
               environments,
               projects: projectFilterOptions,
+              projectView,
               selectedEnvironmentId,
               selectedProjectKey,
+              onProjectViewChange: setProjectView,
               onEnvironmentChange: setSelectedEnvironmentId,
               onProjectChange: setSelectedProjectKey,
               ...(hasSelectableThreads && !effectiveSelection.active
@@ -246,6 +253,7 @@ export function HomeRouteScreen() {
         onMoveThread={moveThread}
         onRenameThread={renameThread}
         onRegenerateThreadTitle={regenerateThreadTitle}
+        onProjectViewChange={setProjectView}
         onEnvironmentChange={setSelectedEnvironmentId}
         onProjectChange={setSelectedProjectKey}
         onOpenSettings={() => selectTab("settings")}
@@ -282,6 +290,7 @@ export function HomeRouteScreen() {
         pendingTasks={pendingTasks}
         projectGroupingMode={listOptions.projectGroupingMode}
         projects={projects}
+        projectView={projectView}
         projectSortOrder={listOptions.projectSortOrder}
         searchActive={searchActive}
         searchQuery={searchQuery}

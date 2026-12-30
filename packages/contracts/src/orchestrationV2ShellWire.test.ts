@@ -201,6 +201,7 @@ describe("compact shell wire codec", () => {
         makeProjectShell(projectA),
         makeProjectShell(projectB, {
           title: "Beta",
+          projectViews: ["Work", "Studio"],
           workspaceRoot: "/Users/dev/workspaces/beta-project",
           defaultModelSelection: { instanceId: codexInstance, model: "gpt-5.4-codex" },
           updatedAt: "2026-10-02T00:00:00.000Z",
@@ -243,7 +244,7 @@ describe("compact shell wire codec", () => {
       visibleItemCount: 4,
       updatedAt: t1,
     });
-    const project = makeProjectShell(projectA);
+    const project = makeProjectShell(projectA, { projectViews: ["Home"] });
 
     const streamSnapshot = {
       kind: "snapshot",
@@ -276,7 +277,7 @@ describe("compact shell wire codec", () => {
     const projectUpdated = {
       kind: "project.updated",
       sequence: 14,
-      project,
+      project: { ...project, projectViews: [] },
     } as const satisfies OrchestrationV2ShellStreamItem;
     const compactProject = JSON.parse(
       JSON.stringify(encodeStreamItem({ ...projectUpdated, compactShell: true })),

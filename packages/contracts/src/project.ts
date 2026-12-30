@@ -178,6 +178,10 @@ export const ReceivedProjectIcon = ForwardCompatibleUnion(projectIconMembers, "k
   ),
 );
 
+export const ProjectViewName = TrimmedNonEmptyString.check(Schema.isMaxLength(48));
+export const ProjectViews = Schema.Array(ProjectViewName).check(Schema.isUnique());
+export type ProjectViews = typeof ProjectViews.Type;
+
 export const Project = Schema.Struct({
   id: ProjectId,
   title: TrimmedNonEmptyString,
@@ -194,6 +198,7 @@ export const Project = Schema.Struct({
   trackedFolders: Schema.optional(ProjectTrackedFolders),
   pinnedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
   archivedAt: Schema.optional(Schema.NullOr(IsoDateTime)),
+  projectViews: Schema.optionalKey(ProjectViews),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   deletedAt: Schema.NullOr(IsoDateTime),
@@ -213,6 +218,7 @@ export const ProjectCreatePayload = Schema.Struct({
   defaultModelSelection: Schema.optional(Schema.NullOr(ModelSelection)),
   scripts: Schema.optional(Schema.Array(ProjectScript)),
   trackedFolders: Schema.optional(ProjectAddedFolders),
+  projectViews: Schema.optionalKey(ProjectViews),
 });
 export type ProjectCreatePayload = typeof ProjectCreatePayload.Type;
 
@@ -231,6 +237,7 @@ export const ProjectUpdatePayload = Schema.Struct({
     }),
   ),
   pinned: Schema.optional(Schema.Boolean),
+  projectViews: Schema.optionalKey(ProjectViews),
   archived: Schema.optional(
     Schema.Boolean.annotate({
       description: "Threads and files are kept.",
@@ -587,6 +594,7 @@ export type ProjectEnsureScratchResult = typeof ProjectEnsureScratchResult.Type;
 
 export const ProjectCreateNewInput = Schema.Struct({
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  projectViews: Schema.optionalKey(ProjectViews),
 });
 export type ProjectCreateNewInput = typeof ProjectCreateNewInput.Type;
 
@@ -600,6 +608,7 @@ export type ProjectCreateNewResult = typeof ProjectCreateNewResult.Type;
 
 export const ProjectCreateFromThreadInput = Schema.Struct({
   threadId: ThreadId,
+  projectViews: Schema.optionalKey(ProjectViews),
 });
 export type ProjectCreateFromThreadInput = typeof ProjectCreateFromThreadInput.Type;
 

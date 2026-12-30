@@ -75,6 +75,7 @@ function ProjectScopeRowIcon(props: {
 }
 
 export interface SidebarProjectScopeMenuProps {
+  readonly projectView: string | null;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
   readonly environments: readonly { environmentId: EnvironmentId; label: string }[];
   readonly excludedEnvironmentIds: ReadonlySet<EnvironmentId>;
@@ -97,6 +98,7 @@ export interface SidebarProjectScopeMenuProps {
  * list work out of `Sidebar` so opening or filtering never re-renders thread rows.
  */
 export function SidebarProjectScopeMenu({
+  projectView,
   triggerRef,
   environments,
   excludedEnvironmentIds,
@@ -240,7 +242,8 @@ export function SidebarProjectScopeMenu({
 
   const labelForKey = (key: string) => {
     if (key === ADD_PROJECT_SCOPE_ITEM_VALUE) return gt`Add project`;
-    if (key === ALL_PROJECTS_SCOPE_VALUE) return gt`All projects`;
+    if (key === ALL_PROJECTS_SCOPE_VALUE)
+      return projectView === null ? gt`All projects` : gt`All projects in ${{ view: projectView }}`;
     return projectGroupByScopeKey.get(key)?.displayName ?? key;
   };
 

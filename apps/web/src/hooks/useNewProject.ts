@@ -12,6 +12,8 @@ import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { type M, msg, useMessages } from "gt-react";
 
+import { newProjectViews } from "../state/projectView";
+import { useUiStateStore } from "../uiStateStore";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { waitForProject } from "~/state/entities";
 import { projectEnvironment } from "~/state/projects";
@@ -81,7 +83,7 @@ export function useNewProject() {
   ): Promise<boolean> => {
     const result = await createNew({
       environmentId: input.environmentId,
-      input: { name: input.name },
+      input: { name: input.name, ...newProjectViews(useUiStateStore.getState().activeProjectView) },
     });
     if (result._tag === "Failure") {
       if (!isAtomCommandInterrupted(result)) {

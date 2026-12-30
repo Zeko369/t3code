@@ -12,6 +12,7 @@ import {
   getProjectOrderKey,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { useProjectsInView } from "../state/projectView";
 import { useProjects } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
@@ -117,7 +118,7 @@ export const selectCommandPaletteClientSettings = (settings: ClientSettings) => 
 
 export function useSortedProjectGroups(environmentLabelById: ReadonlyMap<EnvironmentId, string>) {
   const resolve = useMessages();
-  const projects = useProjects();
+  const projects = useProjectsInView();
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const clientSettings = useClientSettings(selectCommandPaletteClientSettings);
   const ranks = useProjectSortRanks(clientSettings.sidebarProjectSortOrder, "all");

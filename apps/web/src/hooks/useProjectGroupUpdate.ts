@@ -1,6 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
-import type { ProjectIconOverride } from "@t3tools/contracts/project";
+import type { ProjectIconOverride, ProjectViews } from "@t3tools/contracts/project";
 import {
   isAtomCommandInterrupted,
   mapAtomCommandResult,
@@ -25,6 +25,7 @@ export type ProjectGroupUpdate = Partial<{
   projectIcon: ProjectIconOverride | null;
   pinned: boolean;
   archived: boolean;
+  projectViews: ProjectViews;
 }>;
 
 type ProjectGroupMember = Pick<

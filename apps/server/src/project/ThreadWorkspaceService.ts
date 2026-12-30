@@ -1,6 +1,7 @@
 import { CommandId, ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadWorkspaceDestination } from "@t3tools/contracts/rpc";
+import type { ProjectCreateFromThreadInput, ProjectViews } from "@t3tools/contracts/project";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -65,9 +66,9 @@ export class ThreadWorkspaceService extends Context.Service<
      * Turns a No project thread's folder into a project, in place, and moves the other
      * threads in that folder with it, except side chats. Running it again finishes a partial move.
      */
-    readonly promote: (input: {
-      readonly threadId: ThreadId;
-    }) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
+    readonly promote: (
+      input: ProjectCreateFromThreadInput,
+    ) => Effect.Effect<{ readonly projectId: ProjectId }, ThreadWorkspaceError>;
   }
 >()("t3/project/ThreadWorkspaceService") {}
 
@@ -142,7 +143,7 @@ const make = Effect.gen(function* () {
 
     return yield* Effect.uninterruptible(
       Effect.gen(function* () {
-        const projectId = yield* createProject(thread.title, folder);
+        const projectId = yield* createProject(thread.title, folder, input.projectViews);
         yield* scheduledTasks
           .moveThreadTasks({ threadIds: [...moveSet.keys()], projectId })
           .pipe(Effect.mapError(fail("Could not move the thread's scheduled tasks.")));
@@ -168,6 +169,7 @@ const make = Effect.gen(function* () {
   const createProject = Effect.fn("ThreadWorkspaceService.createProject")(function* (
     title: string,
     workspaceRoot: string,
+    projectViews: ProjectViews | undefined,
   ) {
     const id = yield* randomId;
     return yield* projects
@@ -176,6 +178,7 @@ const make = Effect.gen(function* () {
         projectId: ProjectId.make(id),
         title,
         workspaceRoot,
+        ...(projectViews === undefined ? {} : { projectViews }),
       })
       .pipe(
         Effect.map(({ project }) => project.id),

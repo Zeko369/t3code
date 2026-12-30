@@ -53,6 +53,7 @@ import {
   isExplicitRelativeProjectPath,
   isWindowsPlatform,
 } from "@t3tools/client-runtime/state/projects";
+import { addedProjectUpdate, newProjectViews } from "@t3tools/client-runtime/state/project-views";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import {
   AuthOrchestrationOperateScope,
@@ -91,6 +92,7 @@ import { waitForHandoffClone } from "../../state/projectClones";
 import { threadHandoffEnvironment } from "../../state/threadHandoff";
 import { threadHasQueuedMessages } from "../../state/use-thread-outbox";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { readActiveProjectView } from "../../state/project-view";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
@@ -848,7 +850,7 @@ function useOpenExistingProject(environment: EnvironmentOption | null) {
   const m = useMessages();
   const openNewTaskDraft = useOpenNewTaskDraft();
   const updateProject = useAtomCommand(projectEnvironment.update, {
-    label: "project unarchive",
+    label: "project re-add",
   });
   const projects = useProjects();
 
@@ -873,15 +875,13 @@ function useOpenExistingProject(environment: EnvironmentOption | null) {
       return false;
     }
     const prompt = clone?.prompt;
-    // Adding an archived project's folder again brings the project back.
-    const unarchived =
-      existing.archivedAt == null ||
-      (
-        await updateProject({
-          environmentId: existing.environmentId,
-          input: { projectId: existing.id, archived: false },
-        })
-      )._tag === "Success";
+    // Adding a project's folder again brings it back from the archive and into the current view.
+    const change = addedProjectUpdate(existing, readActiveProjectView());
+    const updated =
+      change === null ||
+      (await updateProject({ environmentId: existing.environmentId, input: change }))._tag ===
+        "Success";
+    const unarchived = updated || existing.archivedAt == null;
     Dialog.alert(
       m(msg("Project already exists")),
       unarchived
@@ -944,7 +944,7 @@ function useCreateProject(environment: EnvironmentOption | null) {
     });
     const result = await createProject({
       environmentId: environment.environmentId,
-      input: command,
+      input: { ...command, ...newProjectViews(readActiveProjectView()) },
     });
     if (AsyncResult.isFailure(result)) {
       return result;
@@ -1339,7 +1339,7 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
     setIsSubmitting(true);
     const result = await createNew({
       environmentId: environment.environmentId,
-      input: { name: trimmedName },
+      input: { name: trimmedName, ...newProjectViews(readActiveProjectView()) },
     });
     if (AsyncResult.isFailure(result)) {
       submittingRef.current = false;
@@ -1775,6 +1775,7 @@ export function AddProjectDestinationScreen(props: {
         createdAt: new Date().toISOString(),
         remoteUrl,
         destinationPath: resolved.path,
+        ...newProjectViews(readActiveProjectView()),
         ...(props.subdirectory ? { subdirectory: props.subdirectory } : {}),
       },
     });

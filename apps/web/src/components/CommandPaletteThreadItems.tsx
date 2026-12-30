@@ -1,6 +1,11 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  scopedThreadKey,
+  scopeThreadRef,
+  scopeProjectRef,
+} from "@t3tools/client-runtime/environment";
 import { findForMessageMatch, openThreadFindOnQuery } from "./chat/threadFindStore";
 import {
+  groupProjectIdsByEnvironment,
   leadFor,
   nextShownOrder,
   type EnvironmentThreadSearchMatch,
@@ -26,7 +31,9 @@ import {
   deriveProviderInstanceEntries,
   type ProviderInstanceEntry,
 } from "../providerInstances";
-import { readThreadShell, usePaletteThreadShells } from "../state/entities";
+import { useUiStateStore } from "../uiStateStore";
+import { projectKeysInView, useProjectsInView } from "../state/projectView";
+import { readThreadShell, usePaletteThreadShells, useProjects } from "../state/entities";
 import { useEnvironments } from "../state/environments";
 import { environmentPresentations } from "../state/presentation";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -116,6 +123,8 @@ function PaletteThreadPullRequestNumber({ thread }: { thread: SidebarThreadSumma
 }
 
 function useConnectedThreadSearch(query: string) {
+  const view = useUiStateStore((s) => s.activeProjectView);
+  const projects = useProjectsInView();
   const { environments } = useEnvironments();
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const environmentIds: ReadonlyArray<EnvironmentId> = environments
@@ -131,11 +140,16 @@ function useConnectedThreadSearch(query: string) {
           }),
         )
       : undefined;
-  return useThreadSearch(
-    environmentIds,
-    query,
-    environmentLabels === undefined ? {} : { environmentLabels },
-  );
+  return useThreadSearch(environmentIds, query, {
+    ...(environmentLabels === undefined ? {} : { environmentLabels }),
+    ...(view === null
+      ? {}
+      : {
+          projectIdsByEnvironment: groupProjectIdsByEnvironment(
+            projects.map((project) => scopeProjectRef(project.environmentId, project.id)),
+          ),
+        }),
+  });
 }
 
 type PaletteActiveThread = {
@@ -154,7 +168,15 @@ function useThreadActionItems(input: {
   const { activeThread, runThread } = input;
   const messages = useMessages();
   const gt = useGT();
-  const threads = usePaletteThreadShells();
+  const allThreads = usePaletteThreadShells();
+  const visible = projectKeysInView(
+    useProjects(),
+    useUiStateStore((s) => s.activeProjectView),
+  );
+  const threads =
+    visible === null
+      ? allThreads
+      : allThreads.filter((thread) => visible.has(`${thread.environmentId}:${thread.projectId}`));
   const { projectEnvironmentLocationById } = useEnvironmentLookups();
   const providerEntryByEnvironmentAndInstanceId = useAtomValue(
     providerEntryByEnvironmentAndInstanceIdAtom,

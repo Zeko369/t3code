@@ -34,7 +34,8 @@ import {
   buildSidebarProjectSnapshots,
   resolveSidebarProjectScopeKeys,
 } from "../sidebarProjectGrouping";
-import { readProjects, readThreadShell } from "../state/entities";
+import { projectKeysInView, readProjectsInView } from "../state/projectView";
+import { readThreadShell } from "../state/entities";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { readPagePanelRef } from "../state/pagePanel";
 import { environmentPresentations } from "../state/presentation";
@@ -86,6 +87,8 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
       : false;
   };
   const readThreadContext = () => {
+    const projects = readProjectsInView();
+    const { activeProjectView, projectOrder } = useUiStateStore.getState();
     const lastUsedProjectKey = readLastUsedProjectKey();
     const target = readRouteTarget();
     const drafts = useComposerDraftStore.getState();
@@ -98,9 +101,10 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
     return {
       activeDraftThread,
       activeThread: activeThread ?? undefined,
+      visibleProjectKeys: projectKeysInView(projects, activeProjectView),
       defaultProjectRef: resolveDefaultProjectRef(
-        readProjects(),
-        useUiStateStore.getState().projectOrder,
+        projects,
+        projectOrder,
         lastUsedProjectKey,
         appAtomRegistry.get(defaultProjectFallbackReadyAtom(lastUsedProjectKey)),
         selectProjectGroupingSettings(getClientSettings()),
@@ -112,7 +116,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
   const readProjectGroups = (excludedEnvironmentIds: ReadonlySet<EnvironmentId>) =>
     buildSidebarProjectSnapshots(
       {
-        projects: readProjects(),
+        projects: readProjectsInView(),
         excludedEnvironmentIds,
         groupScratchProjects: true,
         settings: selectProjectGroupingSettings(getClientSettings()),
@@ -158,6 +162,7 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
       ...browserCommands,
       "chat.newLocal": startNewLocal,
       "chat.newWithoutProject": (event) => {
+        if (useUiStateStore.getState().activeProjectView !== null) return;
         const { activeThread, activeDraftThread } = readThreadContext();
         const environmentId = scratch.scratchEnvironmentId(
           activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null,
@@ -179,7 +184,8 @@ export function installChatRouteCommands(router: AnyRouter, m: M = mSource): () 
         });
         const { activeThread, activeDraftThread } = readThreadContext();
         const visibleGroups = pickableProjectGroups(groups);
-        const hasEnvironmentFilter = excludedEnvironmentIds.size > 0;
+        const hasEnvironmentFilter =
+          excludedEnvironmentIds.size > 0 || useUiStateStore.getState().activeProjectView !== null;
         const scopedProjectRef = resolveScopedNewThreadProjectRef({
           shiftKey: false,
           scopedProjectGroups:

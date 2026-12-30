@@ -40,6 +40,7 @@ import {
 import { scopedProjectKey } from "../../lib/scopedEntities";
 import { useAtomValue } from "@effect/atom-react";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { useActiveProjectView, useProjectsInView } from "../../state/project-view";
 import { projectEnvironment } from "../../state/projects";
 import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
@@ -145,6 +146,8 @@ export function branchBadgeLabel(
 type NewTaskFlowContextValue = {
   readonly activeNewTask: { readonly pendingKey: string | null } | null;
   readonly projectScopes: ReadonlyArray<HomeProjectScope>;
+  /** `projectScopes` limited to the active project view, for picking a new task's project. */
+  readonly projectScopesInView: ReadonlyArray<HomeProjectScope>;
   readonly selectedEnvironmentId: EnvironmentId | null;
   readonly selectedProjectKey: string | null;
   readonly selectedModelKey: string | null;
@@ -250,24 +253,29 @@ export function NewTaskFlowProvider(
   }>,
 ) {
   const projects = useProjects();
+  const viewProjects = useProjectsInView();
+  const projectView = useActiveProjectView();
   const messages = useMessages();
   const threads = useThreadShells();
   const { savedConnectionsById } = useSavedRemoteConnections();
   const groupingSettings = useMobileProjectGroupingSettings();
 
-  const projectScopes = sortHomeProjectScopes({
-    scopes: buildHomeProjectScopes(
-      {
-        projects,
-        environmentId: null,
-        projectGroupingMode: groupingSettings.sidebarProjectGroupingMode,
-      },
-      messages,
-    ),
-    threads,
-    pendingTasks: [],
-    projectSortOrder: "updated_at",
-  });
+  const sortedScopesOf = (scopeProjects: ReadonlyArray<EnvironmentProject>) =>
+    sortHomeProjectScopes({
+      scopes: buildHomeProjectScopes(
+        {
+          projects: scopeProjects,
+          environmentId: null,
+          projectGroupingMode: groupingSettings.sidebarProjectGroupingMode,
+        },
+        messages,
+      ),
+      threads,
+      pendingTasks: [],
+      projectSortOrder: "updated_at",
+    });
+  const projectScopes = sortedScopesOf(projects);
+  const projectScopesInView = projectView === null ? projectScopes : sortedScopesOf(viewProjects);
 
   const flowKey = props.flowKey ?? INACTIVE_FLOW_KEY;
   const storedFlowState = useAtomValue(newTaskFlowStateAtom(flowKey));
@@ -945,6 +953,13 @@ export function NewTaskFlowProvider(
       if (!hostsSelectedRepository(project)) {
         continue;
       }
+      if (
+        projectView !== null &&
+        selectedProject?.projectViews?.includes(projectView) &&
+        !project.projectViews?.includes(projectView)
+      ) {
+        continue;
+      }
       if (seen.has(project.environmentId)) {
         continue;
       }
@@ -983,6 +998,7 @@ export function NewTaskFlowProvider(
   const value = {
     activeNewTask,
     projectScopes,
+    projectScopesInView,
     selectedEnvironmentId,
     selectedProjectKey,
     selectedModelKey,

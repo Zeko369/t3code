@@ -66,6 +66,8 @@ import {
 import { isAtomCommandOutcomeUnknown } from "../state/runtime.ts";
 import {
   confirmSideChatTurn,
+  createProject,
+  updateProject,
   forkSideChat,
   interruptThreadTurn,
   promoteQueuedRun,
@@ -175,6 +177,30 @@ const makeSupervisor = Effect.fn("TestEnvironmentCommands.makeSupervisor")(funct
 });
 
 describe("V2 environment commands", () => {
+  it.effect("sends project view assignments and clears them explicitly", () =>
+    Effect.gen(function* () {
+      const projects: ProjectMutation[] = [];
+      const supervisor = yield* makeSupervisor({ commands: [], projects });
+      const projectId = ProjectId.make("project-view");
+      yield* Effect.gen(function* () {
+        yield* createProject({
+          projectId,
+          title: "Test project",
+          workspaceRoot: "/workspace/project",
+          projectViews: ["Home"],
+        });
+        yield* updateProject({ projectId, projectViews: ["Work", "Studio"] });
+        yield* updateProject({ projectId, projectViews: [] });
+      }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
+
+      expect(projects).toMatchObject([
+        { type: "project.create", projectId, projectViews: ["Home"] },
+        { type: "project.update", projectId, projectViews: ["Work", "Studio"] },
+        { type: "project.update", projectId, projectViews: [] },
+      ]);
+    }).pipe(Effect.provide(layerTestRandom)),
+  );
+
   it.effect("distinguishes sending a selected queued message from resuming queue order", () =>
     Effect.gen(function* () {
       const commands: OrchestrationV2Command[] = [];

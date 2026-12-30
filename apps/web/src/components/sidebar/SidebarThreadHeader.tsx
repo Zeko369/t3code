@@ -190,6 +190,7 @@ export function SidebarHeaderIconButton({
         />
       }
       label={tooltip}
+      side="bottom"
     >
       {children}
       <span

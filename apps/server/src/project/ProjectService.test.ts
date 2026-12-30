@@ -38,6 +38,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as ProjectEnrichmentService from "./ProjectEnrichmentService.ts";
 import * as ProjectFaviconResolver from "./ProjectFaviconResolver.ts";
+import { projectMutationOperation } from "./ProjectMutation.ts";
 import * as ProjectService from "./ProjectService.ts";
 import * as RepositoryIdentityResolver from "./RepositoryIdentityResolver.ts";
 
@@ -337,11 +338,13 @@ it.layer(layerTest)("ProjectService", (it) => {
       } as const;
       yield* TestClock.setTime(Date.parse("2026-06-20T10:00:00.000Z"));
 
-      const created = yield* service.create({
+      const created = yield* projectMutationOperation(service, {
+        type: "project.create",
         commandId: CommandId.make("command:project:create"),
         projectId,
         title: "Project",
         workspaceRoot: "/work/project/",
+        projectViews: ["Home"],
         defaultModelSelection: modelSelection,
         scripts: [
           {
@@ -354,6 +357,7 @@ it.layer(layerTest)("ProjectService", (it) => {
         ],
       });
       assert.equal(created.workspaceRoot, "/work/project");
+      assert.deepEqual(created.projectViews, ["Home"]);
       assert.deepEqual(created.defaultModelSelection, modelSelection);
       assert.deepEqual(
         (yield* (yield* ServerSettings.ServerSettingsService).getSettings).projectSettingsOverrides[
@@ -372,7 +376,8 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.equal(hydratedCreated?.repositoryIdentity?.canonicalKey, "github.com/t3tools/project");
       assert.equal(hydratedCreated?.faviconPath, "/work/project/favicon.svg");
 
-      const updated = yield* service.update({
+      const updated = yield* projectMutationOperation(service, {
+        type: "project.update",
         commandId: CommandId.make("command:project:update"),
         projectId,
         title: "Renamed",
@@ -380,6 +385,7 @@ it.layer(layerTest)("ProjectService", (it) => {
         projectIcon: { kind: "emoji", emoji: "🦊" },
         faviconPath: "/work/project/custom.svg",
         defaultThreadEnvMode: "worktree",
+        projectViews: ["Work", "Studio"],
       });
       assert.equal(updated.title, "Renamed");
       assert.equal(updated.createdAt, created.createdAt);
@@ -387,6 +393,7 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.deepEqual(updated.projectIcon, { kind: "emoji", emoji: "🦊" });
       assert.equal(updated.faviconPath, "/work/project/custom.svg");
       assert.equal(updated.defaultThreadEnvMode, "worktree");
+      assert.deepEqual(updated.projectViews, ["Work", "Studio"]);
 
       const byId = yield* service.getById(projectId);
       const byWorkspace = yield* service.getByWorkspaceRoot("/work/project/");
@@ -397,13 +404,16 @@ it.layer(layerTest)("ProjectService", (it) => {
       assert.deepEqual(Option.getOrThrow(byId).projectIcon, updated.projectIcon);
       assert.equal(Option.getOrThrow(byId).faviconPath, updated.faviconPath);
       assert.equal(Option.getOrThrow(byId).defaultThreadEnvMode, "worktree");
-      const reset = yield* service.update({
+      assert.deepEqual(Option.getOrThrow(byId).projectViews, ["Work", "Studio"]);
+      const reset = yield* projectMutationOperation(service, {
+        type: "project.update",
         commandId: CommandId.make("command:project:reset-appearance"),
         projectId,
         autoPull: false,
         projectIcon: null,
         faviconPath: null,
         defaultThreadEnvMode: null,
+        projectViews: [],
       });
       assert.isFalse(reset.autoPull);
       assert.isNull(reset.projectIcon);
@@ -416,6 +426,7 @@ it.layer(layerTest)("ProjectService", (it) => {
         hydratedCreated.faviconPath,
       );
       assert.isNull(reset.defaultThreadEnvMode);
+      assert.deepEqual(reset.projectViews, []);
       assert.deepEqual(
         (yield* service.snapshot).projects.map((project) => project.id),
         [projectId],

@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/home-project-scopes";
 import {
   filterSearchableThreads,
+  groupProjectIdsByEnvironment,
   leadFor,
   nextShownOrder,
   type EnvironmentThreadSearchMatch,
@@ -53,15 +54,11 @@ import { deriveBottomControlInsets } from "../../lib/reserved-regions";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useNativeLayoutMetrics } from "../../native/native-layout-metrics";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
-import {
-  readThreadShell,
-  usePaletteThreadShells,
-  useProjects,
-  useQuietThreadShell,
-} from "../../state/entities";
+import { readThreadShell, usePaletteThreadShells, useQuietThreadShell } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { environmentPresentations } from "../../state/presentation";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { useActiveProjectView, useProjectsInView } from "../../state/project-view";
 import { useThreadSearch } from "../../state/queries";
 import { requestThreadMessageJump } from "@t3tools/client-runtime/thread-message-jump";
 import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
@@ -73,6 +70,7 @@ import {
 } from "@t3tools/client-runtime/state/peerLinks";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
+import { projectKeysInView, projectRefsInView } from "@t3tools/client-runtime/state/project-views";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
@@ -272,9 +270,18 @@ export function CommandPalette(props: {
   const { themeVariables } = useAppearancePreferences();
   const selectDetail = useSelectWorkspaceDetail();
   const runCommand = props.onCommand;
-  const projects = useProjects();
+  const projects = useProjectsInView();
+  const projectView = useActiveProjectView();
   const sidebarOrderedProjects = useProjectsInSidebarOrder(projects);
-  const threads = usePaletteThreadShells();
+  const allThreads = usePaletteThreadShells();
+  const threads = useMemo(() => {
+    const visible = projectKeysInView(projects, projectView);
+    return visible === null
+      ? allThreads
+      : allThreads.filter((thread) =>
+          visible.has(scopedProjectKey(thread.environmentId, thread.projectId)),
+        );
+  }, [allThreads, projects, projectView]);
   const activeThreadRef = parseActiveThreadPath(props.pathname);
   const activeThread = useQuietThreadShell(activeThreadRef);
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
@@ -340,10 +347,16 @@ export function CommandPalette(props: {
         : undefined,
     [environments.length, savedConnectionsById, searchEnvironmentIds],
   );
+  const viewProjectRefs = projectRefsInView(projects, projectView);
   const search = useThreadSearch(
     searchEnvironmentIds,
     mode === "projectFilter" || query.startsWith(">") ? "" : query,
-    environmentLabels === undefined ? {} : { environmentLabels },
+    {
+      ...(environmentLabels === undefined ? {} : { environmentLabels }),
+      ...(viewProjectRefs === null
+        ? {}
+        : { projectIdsByEnvironment: groupProjectIdsByEnvironment(viewProjectRefs) }),
+    },
   );
   // Without providers, so a provider status push leaves the palette alone.
   const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);

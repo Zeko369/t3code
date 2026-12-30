@@ -31,6 +31,7 @@ export interface ChatThreadActionContext {
   readonly activeDraftThread: ThreadContextLike | null;
   readonly activeThread: ThreadContextLike | undefined;
   readonly defaultProjectRef: ScopedProjectRef | null;
+  readonly visibleProjectKeys?: ReadonlySet<string> | null;
   readonly handleNewThread: NewThreadHandler;
 }
 
@@ -86,14 +87,13 @@ export function draftModelSelectionApplies(
 export function resolveThreadActionProjectRef(
   context: ChatThreadActionContext,
 ): ScopedProjectRef | null {
-  if (context.activeThread) {
-    return scopeProjectRef(context.activeThread.environmentId, context.activeThread.projectId);
-  }
-  if (context.activeDraftThread) {
-    return scopeProjectRef(
-      context.activeDraftThread.environmentId,
-      context.activeDraftThread.projectId,
-    );
+  const active = context.activeThread ?? context.activeDraftThread;
+  if (
+    active &&
+    (context.visibleProjectKeys == null ||
+      context.visibleProjectKeys.has(`${active.environmentId}:${active.projectId}`))
+  ) {
+    return scopeProjectRef(active.environmentId, active.projectId);
   }
   return context.defaultProjectRef;
 }

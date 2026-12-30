@@ -4700,6 +4700,9 @@ const layerWsRpc = (
                     projectId: project.projectId,
                     title: project.title,
                     workspaceRoot: project.workspaceRoot,
+                    ...(input.projectViews === undefined
+                      ? {}
+                      : { projectViews: input.projectViews }),
                     createWorkspaceRootIfMissing: true,
                   })
                   .pipe(

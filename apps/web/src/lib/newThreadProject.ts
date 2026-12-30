@@ -10,7 +10,8 @@ import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 
 import { getClientSettings } from "../hooks/useSettings";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readProject, readProjects } from "../state/entities";
+import { readProject } from "../state/entities";
+import { readProjectsInView } from "../state/projectView";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
 import { readEnvironmentScope } from "../state/session";
@@ -21,7 +22,7 @@ export function readNewThreadProject(project: EnvironmentProject): EnvironmentPr
   const connectedIds = appAtomRegistry.get(environmentSummaries.connectedEnvironmentIdsAtom);
   return resolveNewThreadProject({
     project,
-    projects: readProjects(),
+    projects: readProjectsInView(),
     settings: selectProjectGroupingSettings(getClientSettings()),
     hasReadyProvider: ({ environmentId, id }) =>
       projectHasReadyProvider(

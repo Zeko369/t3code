@@ -20,6 +20,8 @@ const state = vi.hoisted(() => ({
   scopes: new Set<string>(),
   baseDirectory: "",
   projects: [] as string[],
+  projectView: null as string | null,
+  createdViews: [] as (readonly string[] | undefined)[],
   existingProjects: [] as {
     environmentId: string;
     id: string;
@@ -173,16 +175,20 @@ vi.mock("../../state/sourceControl", () => ({
     },
   },
 }));
+vi.mock("../../state/project-view", () => ({
+  readActiveProjectView: () => state.projectView,
+}));
 vi.mock("../../state/projects", () => ({
   projectEnvironment: {
     createNew: () => state.createNewResult,
-    create: ({ input }: { input: { workspaceRoot: string } }) => {
+    create: ({ input }: { input: { workspaceRoot: string; projectViews?: readonly string[] } }) => {
       if (!state.scopes.has(AuthOrchestrationOperateScope)) {
         return Promise.resolve(
           AsyncResult.failure(Cause.fail(new Error("Project creation denied"))),
         );
       }
       state.projects.push(input.workspaceRoot);
+      state.createdViews.push(input.projectViews);
       return state.createResult ?? Promise.resolve(AsyncResult.success(undefined));
     },
   },
@@ -462,18 +468,21 @@ describe("local project navigation", () => {
   }
 
   it.each([
-    { origin: "Thread", withDraft: true, withChooser: true },
-    { origin: "AddProject", withDraft: false, withChooser: false },
+    { origin: "Thread", withDraft: true, withChooser: true, view: "Home" },
+    { origin: "AddProject", withDraft: false, withChooser: false, view: null },
   ])(
     "waits for projection then selects the draft from $origin",
-    async ({ withDraft, withChooser }) => {
+    async ({ withDraft, withChooser, view }) => {
       const { created, projected, submit } = setup();
+      state.projectView = view;
+      state.createdViews = [];
       const navigation = mountProjectFlow(withDraft, withChooser, true);
       const before = navigation.getState();
       const submission = submit();
       created.resolve(AsyncResult.success(undefined));
       await created.promise;
       expect(state.projects).toEqual(["/tmp/t3-mobile-audit-fixture"]);
+      expect(state.createdViews).toEqual([view === null ? undefined : [view]]);
       expect(navigation.getState()).toBe(before);
       projected.resolve({ environmentId: "environment", id: "project" });
       await submission;

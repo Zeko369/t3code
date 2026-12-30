@@ -1,11 +1,13 @@
 import { Debouncer } from "@tanstack/react-pacer";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { PullRequestMergeMethod } from "@t3tools/contracts/pullRequest";
+import { ProjectViewName } from "@t3tools/contracts/project";
 import * as Schema from "effect/Schema";
 import { create } from "zustand";
 import { normalizeProjectPathForComparison } from "@t3tools/client-runtime/state/projects";
 
 export const PERSISTED_STATE_KEY = "t3code:ui-state:v1";
+const isProjectView = Schema.is(ProjectViewName);
 const TAB_PROJECT_SCOPE_KEY = "t3code:sidebar-project-scope:v1";
 const isEnvironmentId = Schema.is(EnvironmentId);
 const LEGACY_PERSISTED_STATE_KEYS = [
@@ -31,6 +33,9 @@ export interface PersistedUiState {
   defaultAdvertisedEndpointKey?: string | null;
   sidebarProjectScopeKey?: string | null;
   sidebarProjectScopeKeys?: string[];
+  sidebarProjectView?: string;
+  activeProjectView?: string | null;
+  emptyProjectViews?: string[];
   sidebarExcludedEnvironmentIds?: string[];
   pullRequestMergeMethod?: string;
 }
@@ -39,6 +44,8 @@ export interface UiProjectState {
   projectExpandedById: Record<string, boolean>;
   projectOrder: string[];
   sidebarProjectScopeKeys: string[];
+  activeProjectView: string | null;
+  emptyProjectViews: string[];
   sidebarExcludedEnvironmentIds: EnvironmentId[];
 }
 
@@ -61,6 +68,8 @@ const initialState: UiState = {
   projectExpandedById: {},
   projectOrder: [],
   sidebarProjectScopeKeys: [],
+  activeProjectView: null,
+  emptyProjectViews: [],
   sidebarExcludedEnvironmentIds: [],
   threadLastVisitedAtById: {},
   defaultAdvertisedEndpointKey: null,
@@ -150,6 +159,14 @@ export function parsePersistedState(parsed: PersistedUiState): UiState {
     sidebarExcludedEnvironmentIds: sanitizeStringArray(parsed.sidebarExcludedEnvironmentIds).filter(
       isEnvironmentId,
     ),
+    activeProjectView: isProjectView(parsed.activeProjectView)
+      ? parsed.activeProjectView
+      : parsed.sidebarProjectView === "home"
+        ? "Home"
+        : parsed.sidebarProjectView === "work"
+          ? "Work"
+          : null,
+    emptyProjectViews: sanitizeStringArray(parsed.emptyProjectViews).filter(isProjectView),
     sidebarProjectScopeKeys: sanitizeStringArray(
       parsed.sidebarProjectScopeKeys ?? [parsed.sidebarProjectScopeKey],
     ),
@@ -221,6 +238,8 @@ export function persistState(state: UiState): boolean {
         projectOrder: state.projectOrder,
         threadLastVisitedAtById: state.threadLastVisitedAtById,
         defaultAdvertisedEndpointKey: state.defaultAdvertisedEndpointKey,
+        activeProjectView: state.activeProjectView,
+        emptyProjectViews: state.emptyProjectViews,
         sidebarProjectScopeKeys: state.sidebarProjectScopeKeys,
         sidebarExcludedEnvironmentIds: state.sidebarExcludedEnvironmentIds,
         // Older clients read only this field.
@@ -466,6 +485,12 @@ useUiStateStore.subscribe((state, previous) => {
   }
   if (state.sidebarExcludedEnvironmentIds !== previous.sidebarExcludedEnvironmentIds) {
     pendingPreferences.sidebarExcludedEnvironmentIds = state.sidebarExcludedEnvironmentIds;
+  }
+  if (state.activeProjectView !== previous.activeProjectView) {
+    pendingPreferences.activeProjectView = state.activeProjectView;
+  }
+  if (state.emptyProjectViews !== previous.emptyProjectViews) {
+    pendingPreferences.emptyProjectViews = state.emptyProjectViews;
   }
   if (state.sidebarProjectScopeKeys !== previous.sidebarProjectScopeKeys) {
     pendingPreferences.sidebarProjectScopeKeys = state.sidebarProjectScopeKeys;

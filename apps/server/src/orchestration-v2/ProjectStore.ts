@@ -7,6 +7,7 @@ import {
   StoredProjectIcon,
   ProjectScript,
   ProjectTrackedFolders,
+  ProjectViews,
 } from "@t3tools/contracts/project";
 import * as Context from "effect/Context";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
@@ -44,6 +45,7 @@ export const ProjectRow = Schema.Struct({
   trackedFolders: ProjectTrackedFolders,
   pinnedAt: Schema.NullOr(IsoDateTime),
   archivedAt: Schema.NullOr(IsoDateTime),
+  projectViews: ProjectViews,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
   deletedAt: Schema.NullOr(IsoDateTime),
@@ -54,6 +56,7 @@ const ProjectPage = Schema.Struct({ cursor: NonNegativeInt, limit: NonNegativeIn
 
 const ProjectDbRow = Schema.Struct({
   ...ProjectRow.fields,
+  projectViews: Schema.fromJsonString(ProjectViews),
   defaultModelSelection: Schema.NullOr(Schema.fromJsonString(ModelSelection)),
   hasCustomTitle: Schema.BooleanFromBit,
   autoPull: Schema.BooleanFromBit,
@@ -78,6 +81,7 @@ function toShell(row: ProjectRow): OrchestrationProjectShell {
     trackedFolders: row.trackedFolders,
     pinnedAt: row.pinnedAt,
     archivedAt: row.archivedAt,
+    projectViews: row.projectViews,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -142,10 +146,12 @@ export const make = Effect.gen(function* () {
         tracked_folders_json AS "trackedFolders",
         pinned_at AS "pinnedAt",
         archived_at AS "archivedAt",
+        COALESCE(fork_project_views.names_json, '[]') AS "projectViews",
         created_at AS "createdAt",
         updated_at AS "updatedAt",
         deleted_at AS "deletedAt"
       FROM projection_projects
+      LEFT JOIN fork_project_views USING (project_id)
       WHERE ${sql.and([
         ...(request.includeDeleted ? [] : [sql`deleted_at IS NULL`]),
         ...(request.projectId === undefined ? [] : [sql`project_id = ${request.projectId}`]),
@@ -232,6 +238,14 @@ export const make = Effect.gen(function* () {
     <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(Effect.mapError((cause) => new ProjectStoreV2Error({ operation, cause })));
 
+  const writeProjectViews = (projectId: ProjectId, views: ProjectViews) =>
+    views.length === 0
+      ? sql`DELETE FROM fork_project_views WHERE project_id = ${projectId}`
+      : sql`
+          INSERT INTO fork_project_views (project_id, names_json) VALUES (${projectId}, ${JSON.stringify(views)})
+          ON CONFLICT (project_id) DO UPDATE SET names_json = excluded.names_json
+        `;
+
   const get: ProjectStoreV2["Service"]["get"] = (projectId, options) =>
     selectRows({ projectId, includeDeleted: options?.includeDeleted === true }).pipe(
       NodeSqliteClient.readOnly,
@@ -274,7 +288,7 @@ export const make = Effect.gen(function* () {
     function* (event) {
       if (event.type === "project.created") {
         const payload = event.payload;
-        return yield* upsertRow({
+        yield* upsertRow({
           projectId: payload.projectId,
           title: payload.title,
           hasCustomTitle: false,
@@ -288,10 +302,15 @@ export const make = Effect.gen(function* () {
           trackedFolders: payload.trackedFolders ?? [],
           pinnedAt: null,
           archivedAt: null,
+          projectViews: payload.projectViews ?? [],
           createdAt: payload.createdAt,
           updatedAt: payload.updatedAt,
           deletedAt: null,
         }).pipe(mapError("apply"));
+        if (payload.projectViews !== undefined) {
+          yield* writeProjectViews(payload.projectId, payload.projectViews).pipe(mapError("apply"));
+        }
+        return;
       }
       const existing = yield* get(event.payload.projectId, { includeDeleted: true });
       if (Option.isNone(existing)) return;
@@ -321,8 +340,12 @@ export const make = Effect.gen(function* () {
         ...(payload.trackedFolders === undefined ? {} : { trackedFolders: payload.trackedFolders }),
         ...(payload.pinnedAt === undefined ? {} : { pinnedAt: payload.pinnedAt }),
         ...(payload.archivedAt === undefined ? {} : { archivedAt: payload.archivedAt }),
+        ...(payload.projectViews === undefined ? {} : { projectViews: payload.projectViews }),
         updatedAt: payload.updatedAt,
       }).pipe(mapError("apply"));
+      if (payload.projectViews !== undefined) {
+        yield* writeProjectViews(payload.projectId, payload.projectViews).pipe(mapError("apply"));
+      }
     },
   );
 

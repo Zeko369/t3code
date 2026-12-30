@@ -47,10 +47,13 @@ export interface HomeListFilterMenuProject {
 
 export function buildHomeListFilterMenuItems(
   props: {
+    readonly projectViews: ReadonlyArray<string>;
     readonly environments: ReadonlyArray<HomeListFilterMenuEnvironment>;
     readonly projects: ReadonlyArray<HomeListFilterMenuProject>;
+    readonly projectView: string | null;
     readonly selectedEnvironmentId: EnvironmentId | null;
     readonly selectedProjectKey: string | null;
+    readonly onProjectViewChange: (view: string | null) => void;
     readonly onEnvironmentChange: (environmentId: EnvironmentId | null) => void;
     readonly onProjectChange: (projectKey: string | null) => void;
     readonly onSelectThreads?: () => void;
@@ -65,6 +68,28 @@ export function buildHomeListFilterMenuItems(
             title: resolve(msg("Select threads")),
             icon: "checkmark.circle",
             onPress: props.onSelectThreads,
+          },
+        ]
+      : []),
+    ...(props.projectViews.length > 0
+      ? [
+          {
+            id: "project-view",
+            title: resolve(msg("Project view")),
+            items: [
+              {
+                id: "project-view:all",
+                title: resolve(msg({ context: "project view with every project" })`All`),
+                selected: props.projectView === null,
+                onPress: () => props.onProjectViewChange(null),
+              },
+              ...props.projectViews.map((view) => ({
+                id: `project-view:name:${view}`,
+                title: view,
+                selected: props.projectView === view,
+                onPress: () => props.onProjectViewChange(view),
+              })),
+            ],
           },
         ]
       : []),

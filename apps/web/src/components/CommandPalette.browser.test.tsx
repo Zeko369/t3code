@@ -9,6 +9,7 @@ import { LAST_USED_PROJECT_STORAGE_KEY } from "../hooks/useHandleNewThread";
 import { removeLocalStorageItem } from "../hooks/useLocalStorage";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project, Thread } from "../types";
+import { useUiStateStore } from "../uiStateStore";
 import { CommandPalette } from "./CommandPaletteHost";
 import { filterCommandPaletteGroups } from "./CommandPalette.logic";
 
@@ -186,6 +187,33 @@ describe("CommandPalette open intents", () => {
     await page.getByRole("option", { name: /Acme/ }).first().click();
 
     await vi.waitFor(() => expect(screen.router?.state.location.pathname).toBe("/local/parent"));
+  });
+
+  it("keeps a hidden active project out of the new thread picker", async () => {
+    const hidden = makeProject("Garden");
+    const shared = { ...makeProject("Atlas"), projectViews: ["Studio", "Favorites"] };
+    setup({
+      projects: [hidden, shared],
+      activeThread: makeThreadFixture({
+        environmentId: hidden.environmentId,
+        projectId: hidden.id,
+      }),
+    });
+    const { activeProjectView } = useUiStateStore.getState();
+    using stack = new DisposableStack();
+    stack.defer(() => useUiStateStore.setState({ activeProjectView }));
+    useUiStateStore.setState({ activeProjectView: "Studio" });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    openCommandPalette({ open: "new-thread-in" });
+    await expect.element(page.getByRole("option", { name: /Atlas/ })).toBeVisible();
+    await expect.element(page.getByRole("option", { name: /Garden/ })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(entities.handleNewThread).toHaveBeenCalledWith({
+        environmentId: shared.environmentId,
+        projectId: shared.id,
+      }),
+    );
   });
 
   it("numbers filtered New thread in... rows from 1 and jumps to them", async () => {

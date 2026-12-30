@@ -1,4 +1,5 @@
 import { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { useUiStateStore } from "~/uiStateStore";
 import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
@@ -211,4 +212,60 @@ it("filters the sidebar by project from the keyboard without switching threads",
   await expect.element(picker).not.toBeInTheDocument();
   await expect.element(page.getByRole("combobox", { name: /Projects: Backend/ })).toBeVisible();
   expect(router.state.location.pathname).toBe(`/${ENVIRONMENT_ID}/${second.id}`);
+});
+
+it("filters the sidebar picker and thread search without changing the open thread", async () => {
+  const homeProjectId = ProjectId.make("home-project");
+  const workProjectId = ProjectId.make("work-project");
+  const home = { ...threadWithHistory("view-home", 1), projectId: homeProjectId };
+  const work = { ...threadWithHistory("view-work", 1), projectId: workProjectId };
+  const unassigned = threadWithHistory("view-unassigned", 1);
+  using _environment = installFakeEnvironment([home, work, unassigned], {
+    extraProjects: [
+      { id: homeProjectId, title: "Home test project", projectViews: ["Home", "Studio"] },
+      { id: workProjectId, title: "Work test project", projectViews: ["Work", "Studio"] },
+    ],
+  });
+  const { activeProjectView, sidebarProjectScopeKeys } = useUiStateStore.getState();
+  using stack = new DisposableStack();
+  stack.defer(() => useUiStateStore.setState({ activeProjectView, sidebarProjectScopeKeys }));
+  useUiStateStore.setState({ activeProjectView: null, sidebarProjectScopeKeys: [] });
+  using _auth = vi
+    .spyOn(primaryAuth, "resolveInitialServerAuthGateState")
+    .mockResolvedValue({ status: "authenticated" });
+  await page.viewport(1400, 900);
+  const path = `/${ENVIRONMENT_ID}/${work.id}`;
+  await using screen = await openApp(path);
+  const { router } = screen;
+  const view = screen.getByRole("group", { name: "Project views" });
+  const search = screen.getByRole("combobox", { name: "Search threads" });
+  const results = screen.getByRole("listbox", { name: "Thread search results" });
+
+  await userEvent.fill(search, "view-");
+  await expect.element(results.getByRole("option")).toHaveLength(3);
+
+  await view.getByRole("button", { name: "Home" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect.element(results.getByRole("option", { name: new RegExp(home.title) })).toBeVisible();
+  expect(router.state.location.pathname).toBe(path);
+  await screen.getByRole("combobox", { name: "Projects", exact: true }).click();
+  const projectPicker = page.getByRole("dialog");
+  await expect
+    .element(projectPicker.getByRole("option", { name: "All projects in Home" }))
+    .toBeVisible();
+  await expect
+    .element(projectPicker.getByRole("option", { name: /Home test project/ }))
+    .toBeVisible();
+  await expect
+    .element(projectPicker.getByRole("option", { name: /Work test project/ }))
+    .not.toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+
+  await view.getByRole("button", { name: "Studio" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(2);
+  await view.getByRole("button", { name: "Work" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(1);
+  await expect.element(results.getByRole("option", { name: new RegExp(work.title) })).toBeVisible();
+  await view.getByRole("button", { name: "All" }).click();
+  await expect.element(results.getByRole("option")).toHaveLength(3);
 });

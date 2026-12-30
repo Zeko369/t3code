@@ -689,7 +689,12 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
   const recorded = yield* sql<MigrationRow>`
     SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
   `;
-  const result = checkMigrationHistory(recorded, throughId);
+  // The fork imports this preview column under the ownership lock, before upstream migration 128.
+  const history =
+    recorded.at(-1)?.id === 128 && recorded.at(-1)?.name === "ProjectionProjectsView"
+      ? recorded.slice(0, -1)
+      : recorded;
+  const result = checkMigrationHistory(history, throughId);
   if (result.reason !== undefined) {
     return yield* new UnsupportedMigrationHistoryError({
       kind: "BadState",

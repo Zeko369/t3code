@@ -8,6 +8,7 @@ import type {
   ProjectIconOverride,
   ProjectScript,
   ProjectTrackedFolder,
+  ProjectViews,
 } from "@t3tools/contracts/project";
 import { countProjectMonogramGraphemes } from "@t3tools/shared/projectMonogram";
 import * as DateTime from "effect/DateTime";
@@ -26,6 +27,7 @@ export interface ProjectCreateCommand {
   readonly defaultModelSelection?: ModelSelection | null;
   readonly scripts?: ReadonlyArray<ProjectScript>;
   readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
+  readonly projectViews?: ProjectViews;
 }
 
 export interface ProjectMetaUpdateCommand {
@@ -43,6 +45,7 @@ export interface ProjectMetaUpdateCommand {
   readonly trackedFolders?: ReadonlyArray<ProjectTrackedFolder>;
   readonly pinned?: boolean;
   readonly archived?: boolean;
+  readonly projectViews?: ProjectViews;
 }
 
 export interface ProjectDeleteCommand {
@@ -187,6 +190,7 @@ export function planProjectCommand(input: {
           faviconPath: null,
           projectIcon: null,
           scripts: command.scripts ?? [],
+          ...(command.projectViews === undefined ? {} : { projectViews: command.projectViews }),
           ...(command.trackedFolders === undefined || command.trackedFolders.length === 0
             ? {}
             : { trackedFolders: command.trackedFolders }),
@@ -234,6 +238,7 @@ export function planProjectCommand(input: {
           ...(command.faviconPath === undefined ? {} : { faviconPath: command.faviconPath }),
           ...(command.projectIcon === undefined ? {} : { projectIcon: command.projectIcon }),
           ...(command.scripts === undefined ? {} : { scripts: command.scripts }),
+          ...(command.projectViews === undefined ? {} : { projectViews: command.projectViews }),
           ...(command.trackedFolders === undefined
             ? {}
             : { trackedFolders: command.trackedFolders }),

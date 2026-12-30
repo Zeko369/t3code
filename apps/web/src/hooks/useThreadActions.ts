@@ -1,3 +1,4 @@
+import { newProjectViews } from "../state/projectView";
 import {
   gitCommandErrorDetail,
   markedTextEnglish,
@@ -1320,10 +1321,15 @@ export function useThreadActions() {
     reorderActiveThread,
     markThreadUnread,
     setThreadAutoSettle,
-    turnThreadIntoProject: (target: ScopedThreadRef) =>
-      createProjectFromThread({
+    turnThreadIntoProject: (target: ScopedThreadRef) => {
+      const { activeProjectView } = useUiStateStore.getState();
+      return createProjectFromThread({
         environmentId: target.environmentId,
-        input: { threadId: target.threadId },
-      }),
+        input: {
+          threadId: target.threadId,
+          ...newProjectViews(activeProjectView),
+        },
+      });
+    },
   };
 }

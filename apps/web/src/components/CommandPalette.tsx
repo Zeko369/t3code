@@ -134,6 +134,8 @@ import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
+import { projectKeysInView, newProjectViews, addedProjectUpdate } from "../state/projectView";
+import { useUiStateStore } from "../uiStateStore";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
@@ -536,6 +538,8 @@ function OpenCommandPaletteDialog(props: {
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
+  const projectView = useUiStateStore((s) => s.activeProjectView);
+  const visibleProjectKeys = projectKeysInView(projects, projectView);
   const issuesPanelEnvironmentId =
     environments.find((environment) => environment.serverConfig?.environment.capabilities.issues)
       ?.environmentId ?? null;
@@ -732,6 +736,7 @@ function OpenCommandPaletteDialog(props: {
   const { environmentLabelById, projectEnvironmentLocationById } = useEnvironmentLookups();
   const projectGroups = useSortedProjectGroups(environmentLabelById);
   const contextualProjectRef = resolveThreadActionProjectRef({
+    visibleProjectKeys,
     activeDraftThread,
     activeThread: activeThread ?? undefined,
     defaultProjectRef,
@@ -921,7 +926,8 @@ function OpenCommandPaletteDialog(props: {
   const currentProjectEnvironmentId =
     activeThread?.environmentId ?? activeDraftThread?.environmentId ?? null;
   const currentProjectId = activeThread?.projectId ?? activeDraftThread?.projectId ?? null;
-  const scratchTargetEnvironmentId = scratchEnvironmentId(currentProjectEnvironmentId);
+  const scratchTargetEnvironmentId =
+    projectView === null ? scratchEnvironmentId(currentProjectEnvironmentId) : null;
   const supportsTriage = (environmentId: EnvironmentId | null) =>
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
       ?.environment.capabilities.triage === true;
@@ -1541,10 +1547,10 @@ function OpenCommandPaletteDialog(props: {
 
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
 
-  if (projects.length > 0) {
+  if (projectGroups.length > 0) {
     const activeProjectTitle =
       projectPickerEntries.find((entry) => entry.isPreferred)?.group.displayName ??
-      currentProject?.title ??
+      (projectView === null ? currentProject?.title : null) ??
       null;
 
     if (activeProjectTitle) {
@@ -1565,6 +1571,7 @@ function OpenCommandPaletteDialog(props: {
         shortcutCommand: "chat.newLocal",
         run: async () => {
           await startNewThreadFromContext({
+            visibleProjectKeys,
             activeDraftThread,
             activeThread: activeThread ?? undefined,
             defaultProjectRef,
@@ -2404,13 +2411,16 @@ function OpenCommandPaletteDialog(props: {
     );
     if (existing) {
       // Adding an archived project's folder again brings the project back.
-      if (existing.archivedAt != null) {
-        void updateProject({
+      const change = addedProjectUpdate(existing, projectView);
+      if (change) {
+        const updated = await updateProject({
           environmentId: existing.environmentId,
-          input: { projectId: existing.id, archived: false },
-        }).then((result) =>
-          reportProjectFailure(gt`Failed to unarchive project`, result, messages),
-        );
+          input: change,
+        });
+        if (updated._tag === "Failure") {
+          reportProjectFailure(gt`Cannot add project`, updated, messages);
+          return;
+        }
       }
       if (await moveDraftToAddedProject(existing, router.latestLocation.pathname)) {
         closeProjectView();
@@ -2469,6 +2479,7 @@ function OpenCommandPaletteDialog(props: {
         projectId,
         title: inferProjectTitleFromPath(cwd),
         workspaceRoot: cwd,
+        ...newProjectViews(projectView),
         createWorkspaceRootIfMissing: true,
         defaultModelSelection: null,
       },
@@ -2822,6 +2833,7 @@ function OpenCommandPaletteDialog(props: {
         title: inferProjectTitleFromPath(destinationPath),
         createdAt: new Date().toISOString(),
         remoteUrl: addProjectCloneFlow.remoteUrl,
+        ...newProjectViews(projectView),
         destinationPath,
       },
     });

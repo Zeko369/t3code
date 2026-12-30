@@ -34,6 +34,7 @@ it.layer(ProjectStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemor
             updatedAt: at,
           },
         });
+        assert.deepEqual(Option.getOrThrow(yield* projects.get(projectId)).projectViews, []);
         yield* projects.apply({
           ...event,
           ...meta,

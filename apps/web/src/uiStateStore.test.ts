@@ -17,6 +17,8 @@ function makeUiState(overrides: Partial<UiState> = {}): UiState {
     projectExpandedById: {},
     projectOrder: [],
     sidebarProjectScopeKeys: [],
+    activeProjectView: null,
+    emptyProjectViews: [],
     sidebarExcludedEnvironmentIds: [],
     threadLastVisitedAtById: {},
     defaultAdvertisedEndpointKey: null,
@@ -66,6 +68,19 @@ describe("uiStateStore pure functions", () => {
 });
 
 describe("parsePersistedState", () => {
+  it("upgrades the old selection and restores custom and empty views", () => {
+    expect(parsePersistedState({ sidebarProjectView: "work" }).activeProjectView).toBe("Work");
+    expect(parsePersistedState({ sidebarProjectView: "all" }).activeProjectView).toBeNull();
+    expect(
+      parsePersistedState({
+        activeProjectView: "Studio",
+        emptyProjectViews: ["Studio", "Studio", ""],
+      }),
+    ).toMatchObject({
+      activeProjectView: "Studio",
+      emptyProjectViews: ["Studio"],
+    });
+  });
   it("hydrates raw UI-owned state without server entities", () => {
     const parsed = parsePersistedState({
       sidebarExcludedEnvironmentIds: ["studio", "", " ", "offline-host", "studio"],
@@ -91,6 +106,8 @@ describe("parsePersistedState", () => {
       },
       defaultAdvertisedEndpointKey: "desktop-core:lan:http",
       sidebarProjectScopeKeys: [],
+      activeProjectView: null,
+      emptyProjectViews: [],
       sidebarExcludedEnvironmentIds: ["studio", "offline-host"],
       pullRequestMergeMethod: "merge",
     });
@@ -216,6 +233,8 @@ describe("uiStateStore persistence", () => {
       },
       defaultAdvertisedEndpointKey: "desktop-core:lan:http",
       sidebarProjectScopeKeys: [],
+      activeProjectView: null,
+      emptyProjectViews: [],
       sidebarProjectScopeKey: null,
       sidebarExcludedEnvironmentIds: ["studio"],
       pullRequestMergeMethod: "merge",

@@ -1,3 +1,4 @@
+import { newProjectViews, addedProjectUpdate } from "../state/projectView";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   findProjectByPath,
@@ -17,6 +18,7 @@ import { projectEnvironment } from "../state/projects";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { useUiStateStore } from "../uiStateStore";
 import { reportProjectFailure } from "./useProjectGroupUpdate";
 import { useNewThreadHandler } from "./useHandleNewThread";
 
@@ -32,7 +34,7 @@ export function useOpenLocalWorkspace() {
   const localConnectedWithConfig = useEnvironmentConnectedWithConfig(localEnvironmentId);
   const createProject = useAtomCommand(projectEnvironment.create, { reportFailure: false });
   const updateProject = useOrchestrationCommand(projectEnvironment.update, {
-    label: "project unarchive",
+    label: "open local workspace",
   });
   const openThread = useNewThreadHandler();
   const shellHasSnapshot = useEnvironmentShellHasSnapshot(localEnvironmentId);
@@ -61,6 +63,7 @@ export function useOpenLocalWorkspace() {
         ) ?? null,
       createProject: async (environmentId, workspaceRoot) => {
         const projectId = newProjectId();
+        const { activeProjectView } = useUiStateStore.getState();
         const result = await createProject({
           environmentId,
           input: {
@@ -69,6 +72,7 @@ export function useOpenLocalWorkspace() {
             workspaceRoot,
             createWorkspaceRootIfMissing: false,
             defaultModelSelection: null,
+            ...newProjectViews(activeProjectView),
           },
         });
         if (result._tag === "Failure") {
@@ -88,14 +92,13 @@ export function useOpenLocalWorkspace() {
             candidate.environmentId === projectRef.environmentId &&
             candidate.id === projectRef.projectId,
         );
-        // Opening an archived project's folder again brings the project back.
-        if (project?.archivedAt != null) {
+        const change =
+          project && addedProjectUpdate(project, useUiStateStore.getState().activeProjectView);
+        if (change) {
           void updateProject({
             environmentId: projectRef.environmentId,
-            input: { projectId: projectRef.projectId, archived: false },
-          }).then((result) =>
-            reportProjectFailure(m(msg("Failed to unarchive project")), result, m),
-          );
+            input: change,
+          }).then((result) => reportProjectFailure(m(msg("Cannot add project")), result, m));
         }
         return openThread(projectRef);
       },

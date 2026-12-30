@@ -36,6 +36,8 @@ import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { useProjects, useServerConfigs } from "../../state/entities";
 import { readNewThreadProject } from "../../state/new-thread-project";
 import { projectEnvironment } from "../../state/projects";
+import { saveMobilePreferences } from "../../state/preferences";
+import { useActiveProjectView, useProjectViewNames } from "../../state/project-view";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { retargetSavedNewTaskDraft } from "../../state/use-composer-drafts";
 import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
@@ -43,6 +45,7 @@ import type { WorkspaceState } from "../../state/workspaceModel";
 import type { MessageResolver } from "../../i18n/messages";
 import { useWorkspaceState } from "../../state/workspace";
 
+import { ProjectViewMenu } from "../home/ProjectViewMenu";
 import { useIncomingShare } from "../sharing/IncomingShareProvider";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
@@ -175,7 +178,10 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const m = useMessages();
   const projects = useProjects();
   const [searchText, setSearchText] = useState("");
-  const { projectScopes, selectedEnvironmentId, setProject } = useNewTaskFlow();
+  const { projectScopesInView, selectedEnvironmentId, setProject } = useNewTaskFlow();
+  const projectView = useActiveProjectView();
+  const projectViews = useProjectViewNames();
+  const savePreferences = useAtomCommand(saveMobilePreferences);
   const { state: catalogState } = useWorkspaceState();
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
@@ -211,9 +217,16 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
             )}`
     : null;
   const screenTitle = incomingShare ? gt`Start a task` : gt`Choose project`;
-  const projectEmptyState = deriveProjectEmptyState(catalogState, m);
+  const projectEmptyState =
+    projectView !== null && projects.length > 0
+      ? {
+          title: gt`No projects in this view`,
+          detail: gt`Choose another view or add a project.`,
+          loading: false,
+        }
+      : deriveProjectEmptyState(catalogState, m);
   const serverConfigs = useServerConfigs();
-  const listScopes = pickableProjectGroups(projectScopes).filter(
+  const listScopes = pickableProjectGroups(projectScopesInView).filter(
     (scope) =>
       !scope.projects.every((project) =>
         isScratchProject(project, serverConfigs.get(project.environmentId)?.scratchWorkspaceRoot),
@@ -237,8 +250,9 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
   const openScratch = useAtomCommand(projectEnvironment.openScratch, {
     reportFailure: false,
   });
+  // A project-less thread is in no view, so it would vanish from the list it was started from.
   const scratchOption =
-    reservedDestinationProject === null
+    reservedDestinationProject === null && projectView === null
       ? resolveNewTaskScratchOption({
           environments: connectedEnvironments,
           serverConfigs,
@@ -396,6 +410,14 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               : {}),
           }}
         >
+          {projectViews.length > 0 ? (
+            <View className="flex-row">
+              <ProjectViewMenu
+                value={projectView}
+                onChange={(view) => void savePreferences({ activeProjectView: view })}
+              />
+            </View>
+          ) : null}
           {scratchOption !== null && listScopes.length > 0 ? (
             Platform.OS === "android" ? (
               <View collapsable={false} className="overflow-hidden rounded-[28px] bg-grouped-card">

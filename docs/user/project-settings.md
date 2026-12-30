@@ -13,6 +13,16 @@ Use the **"Applying settings for …"** selector at the top of Settings (web/des
 - Where environments disagree, the same menu groups them by value. **Apply to all** copies a group's value to every other connected environment.
 - **Per-project providers**: With a project selected in **Settings → Providers**, toggling a provider enables or disables it for that project only (in either direction). Running turns finish; no new turns start on a disabled provider.
 
+## Project views
+
+On web and desktop, select **+** above the sidebar search box to name a view and choose its projects. A project can appear in several views. Select a view’s avatar to see its projects and threads, or choose **All** to include every project, even ones without a view. Switching views keeps your current conversation open.
+
+Use the pencil to rename a view, change its projects, or delete it. Deleting a view keeps the projects and threads. You can also change memberships for each checkout in **Project settings → Project views**. New projects inherit the selected view.
+
+On mobile, pick a view from the filters above the thread list or when you choose a project for a new task. Create, rename, and assign views on web or desktop. A view that no project uses any more shows as **All**.
+
+The environment saves each project’s memberships. Projects with the same view name appear together across connected environments. Your selected view and empty views stay on this device.
+
 ## Pin and archive projects
 
 - **Pin**: Pinned projects sort first in project pickers, the command palette, the sidebar filter, and mobile (`mod+shift+p` on a highlighted row, or **Settings → Projects**).

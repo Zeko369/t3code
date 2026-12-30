@@ -60,6 +60,10 @@ vi.mock("../../state/filesystem", () => ({ filesystemEnvironment: {} }));
 vi.mock("../../state/projects", () => ({
   projectEnvironment: { readFile: mocks.readFile, openScratch: {} },
 }));
+vi.mock("../../state/project-view", () => ({
+  useActiveProjectView: () => null,
+  useProjectsInView: mocks.projects,
+}));
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: mocks.session },
 }));

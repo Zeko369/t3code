@@ -9,6 +9,7 @@ import {
   selectGroupProjectPerEnvironment,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { useUiStateStore } from "../uiStateStore";
 import { useProjects } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { useClientSettings } from "./useSettings";
@@ -21,6 +22,7 @@ export function useLogicalProjectEnvironments(
 ): readonly EnvironmentOption[] {
   const { environments } = useEnvironments();
   const allProjects = useProjects();
+  const view = useUiStateStore((state) => state.activeProjectView);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
 
@@ -58,9 +60,14 @@ export function useLogicalProjectEnvironments(
       pushEnvironment(environment.environmentId, scratchProject?.id ?? null);
     }
   } else {
+    // A project shown in the current view offers only that view's checkouts.
+    const candidates =
+      view !== null && activeProject.projectViews?.includes(view)
+        ? allProjects.filter((project) => project.projectViews?.includes(view))
+        : allProjects;
     for (const project of selectGroupProjectPerEnvironment(
       activeProject,
-      allProjects,
+      candidates,
       projectGroupingSettings,
       { sameFolder: unsentChat },
     )) {

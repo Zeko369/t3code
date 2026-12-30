@@ -23,6 +23,19 @@ import {
 } from "../../sidebarProjectGrouping";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { refreshProjectFaviconUrl } from "../../state/assets";
+import { useUiStateStore } from "../../uiStateStore";
+import { useProjects } from "../../state/entities";
+import { useProjectViewNames } from "../../state/projectView";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuItem,
+  MenuItemLabel,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
+import { ProjectViewEditor, ViewAvatar } from "../sidebar/SidebarProjectViews";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
@@ -526,6 +539,25 @@ function ProjectDetail({
               />
             }
           />
+          {group.memberProjects.map((member) =>
+            member.isScratch || member.projectViews === undefined ? null : (
+              <SettingsRow
+                key={member.physicalProjectKey}
+                title={gt`Project views`}
+                description={
+                  hasMultipleCheckouts
+                    ? `${member.environmentLabel ?? member.environmentId} · ${member.workspaceRoot}`
+                    : gt`Choose where this project and its threads appear in the sidebar.`
+                }
+                control={
+                  <ProjectViewsMenu
+                    member={member}
+                    disabled={!editableIds.has(member.environmentId)}
+                  />
+                }
+              />
+            ),
+          )}
           <SettingsRow
             title={gt`Project icon`}
             description={
@@ -690,6 +722,95 @@ function ProjectDetail({
           />
         </Suspense>
       ) : null}
+    </>
+  );
+}
+
+function ProjectViewsMenu({
+  member,
+  disabled,
+}: {
+  member: SidebarProjectGroupMember;
+  disabled: boolean;
+}) {
+  const gt = useGT();
+  const names = useProjectViewNames();
+  const assigned = member.projectViews ?? [];
+  const projects = useProjects();
+  const { updateProjectGroup } = useProjectGroupUpdate();
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  return (
+    <>
+      <Menu>
+        <MenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={disabled || saving}
+              aria-label={gt`Project views`}
+            />
+          }
+        >
+          <span className="max-w-44 truncate">
+            {assigned.length ? assigned.join(", ") : gt`All only`}
+          </span>
+        </MenuTrigger>
+        <MenuPopup align="end">
+          {names.map((name) => (
+            <MenuCheckboxItem
+              key={name}
+              checked={assigned.includes(name)}
+              disabled={saving}
+              closeOnClick={false}
+              onCheckedChange={async (checked) => {
+                setSaving(true);
+                const result = await updateProjectGroup(
+                  [member],
+                  {
+                    projectViews: checked
+                      ? [...assigned, name]
+                      : assigned.filter((item) => item !== name),
+                  },
+                  gt`Could not update view`,
+                );
+                if (result._tag === "Success") {
+                  const empty =
+                    !checked &&
+                    !projects.some(
+                      (project) =>
+                        (project.environmentId !== member.environmentId ||
+                          project.id !== member.id) &&
+                        project.projectViews?.includes(name),
+                    );
+                  useUiStateStore.setState((state) => ({
+                    emptyProjectViews: [
+                      ...state.emptyProjectViews.filter((view) => view !== name),
+                      ...(empty ? [name] : []),
+                    ],
+                  }));
+                }
+                setSaving(false);
+              }}
+            >
+              <ViewAvatar name={name} />
+              <MenuItemLabel>{name}</MenuItemLabel>
+            </MenuCheckboxItem>
+          ))}
+          {names.length > 0 && <MenuSeparator />}
+          <MenuItem onClick={() => setCreating(true)}>
+            <T>New view</T>
+          </MenuItem>
+        </MenuPopup>
+      </Menu>
+      {creating && (
+        <ProjectViewEditor
+          original={null}
+          initialProjectKey={`${member.environmentId}:${member.id}`}
+          onClose={() => setCreating(false)}
+        />
+      )}
     </>
   );
 }

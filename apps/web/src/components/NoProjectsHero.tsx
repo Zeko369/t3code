@@ -4,6 +4,7 @@ import { MessageSquareDashedIcon, PlusIcon } from "lucide-react";
 
 import { openCommandPalette } from "../commandPaletteBus";
 import { isElectron } from "../env";
+import { useUiStateStore } from "../uiStateStore";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { Button } from "./ui/button";
@@ -16,7 +17,9 @@ export function NoProjectsHero() {
   const contentArea = workspaceAreaProps("home", 1, gt`Home`);
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const { scratchEnvironmentId, startScratchThread } = useScratchProject();
-  const scratchTargetEnvironmentId = scratchEnvironmentId(primaryEnvironmentId);
+  const view = useUiStateStore((s) => s.activeProjectView);
+  const scratchTargetEnvironmentId =
+    view === null ? scratchEnvironmentId(primaryEnvironmentId) : null;
 
   return (
     <SidebarInset

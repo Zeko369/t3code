@@ -931,6 +931,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             .createNamedProject({
               name: input.title,
               ...(input.scripts === undefined ? {} : { scripts: input.scripts }),
+              ...(input.projectViews === undefined ? {} : { projectViews: input.projectViews }),
             })
             .pipe(
               Effect.mapError(

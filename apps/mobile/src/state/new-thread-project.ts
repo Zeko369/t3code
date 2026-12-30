@@ -8,7 +8,7 @@ import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { appAtomRegistry } from "./atom-registry";
 import { connectedEnvironmentIdsAtom } from "./presentation";
 import { readMobileProjectGroupingSettings } from "./project-grouping";
-import { environmentProjects } from "./projects";
+import { readProjectsInView } from "./project-view";
 import { environmentServerConfigsAtom } from "./server";
 import { readEnvironmentScope } from "./session";
 
@@ -18,7 +18,7 @@ export function readNewThreadProject(project: EnvironmentProject): EnvironmentPr
   const connectedIds = appAtomRegistry.get(connectedEnvironmentIdsAtom);
   return resolveNewThreadProject({
     project,
-    projects: appAtomRegistry.get(environmentProjects.projectsAtom),
+    projects: readProjectsInView(),
     settings: readMobileProjectGroupingSettings(),
     hasReadyProvider: ({ environmentId, id }) =>
       projectHasReadyProvider(

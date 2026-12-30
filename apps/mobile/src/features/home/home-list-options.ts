@@ -9,6 +9,7 @@ import { createContext, createElement, useContext, useState, type PropsWithChild
 
 import type { ThreadListFilters } from "../../persistence/mobile-preferences";
 import { saveMobilePreferences } from "../../state/preferences";
+import { useActiveProjectView } from "../../state/project-view";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { HomeProjectSortOrder } from "./homeThreadList";
 
@@ -19,6 +20,7 @@ export interface HomeListOptions {
 }
 
 export interface ResolvedHomeListOptions extends HomeListOptions {
+  readonly projectView: string | null;
   readonly projectGroupingMode: SidebarProjectGroupingMode;
 }
 
@@ -78,6 +80,8 @@ export function HomeListOptionsProvider({
 export function useHomeListOptions(availableEnvironmentIds: ReadonlySet<EnvironmentId>) {
   const shared = useContext(HomeListOptionsContext);
   const [localOptions, setLocalOptions] = useState<HomeListOptions>(defaultHomeListOptions);
+  const projectView = useActiveProjectView();
+  const savePreferences = useAtomCommand(saveMobilePreferences);
   const options = shared?.options ?? localOptions;
   const updateOptions =
     shared?.updateOptions ??
@@ -93,6 +97,7 @@ export function useHomeListOptions(availableEnvironmentIds: ReadonlySet<Environm
       : { ...options, selectedEnvironmentId };
   const resolvedOptions: ResolvedHomeListOptions = {
     ...availableOptions,
+    projectView,
     projectGroupingMode: shared?.projectGroupingMode ?? "repository",
   };
 
@@ -102,6 +107,11 @@ export function useHomeListOptions(availableEnvironmentIds: ReadonlySet<Environm
   const setSelectedProjectKey = (value: string | null) => {
     updateOptions({ selectedProjectKey: value });
   };
+  // A project filter from the last view can name a project the next one leaves out.
+  const setProjectView = (value: string | null) => {
+    updateOptions({ selectedProjectKey: null });
+    void savePreferences({ activeProjectView: value });
+  };
   const setProjectSortOrder = (value: HomeProjectSortOrder) => {
     updateOptions({ projectSortOrder: value });
   };
@@ -109,6 +119,7 @@ export function useHomeListOptions(availableEnvironmentIds: ReadonlySet<Environm
     options: resolvedOptions,
     setSelectedEnvironmentId,
     setSelectedProjectKey,
+    setProjectView,
     setProjectSortOrder,
   } as const;
 }
