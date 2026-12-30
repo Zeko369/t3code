@@ -242,65 +242,135 @@ export const THREAD_SWIPE_ACTIONS = [
   "settle",
   "pin",
   "copy-thread",
+  "toggle-read",
   "mark-unread",
   "snooze",
 ] as const;
+type SwipeAction = (typeof THREAD_SWIPE_ACTIONS)[number];
+type SwipeDirection = "left" | "right";
 
-export const ThreadSwipePreferences = Schema.Struct({
+function differentActions(a: SwipeAction, b: SwipeAction) {
+  // On a read thread the toggle and Mark unread are the same button.
+  return (a === "toggle-read" ? "mark-unread" : a) !== (b === "toggle-read" ? "mark-unread" : b);
+}
+
+const SwipePair = Schema.Struct({
   full: Schema.Literals(THREAD_SWIPE_ACTIONS),
   secondary: Schema.Literals(THREAD_SWIPE_ACTIONS),
-}).check(Schema.makeFilter(({ full, secondary }) => full !== secondary));
+});
+type SwipePair = typeof SwipePair.Type;
+const distinctButtons = Schema.makeFilter(({ full, secondary }: SwipePair) =>
+  differentActions(full, secondary),
+);
+
+// The original top-level slots store the left swipe on existing installations.
+export const ThreadSwipePreferences = Schema.Struct({
+  ...SwipePair.fields,
+  right: Schema.optionalKey(SwipePair.check(distinctButtons)),
+}).check(distinctButtons);
 export type ThreadSwipePreferences = typeof ThreadSwipePreferences.Type;
 
 export const DEFAULT_THREAD_SWIPES: ThreadSwipePreferences = {
   full: "settle",
   secondary: "snooze",
 };
+const DEFAULT_RIGHT_SWIPES: SwipePair = { full: "toggle-read", secondary: "pin" };
+
+function swipePair(preferences: ThreadSwipePreferences, direction: SwipeDirection) {
+  return direction === "left" ? preferences : (preferences.right ?? DEFAULT_RIGHT_SWIPES);
+}
+
+function isDefaultPair(pair: SwipePair, direction: SwipeDirection) {
+  const defaults = direction === "left" ? DEFAULT_THREAD_SWIPES : DEFAULT_RIGHT_SWIPES;
+  return pair.full === defaults.full && pair.secondary === defaults.secondary;
+}
 
 export function hasDefaultThreadSwipes(preferences: ThreadSwipePreferences) {
   return (
-    preferences.full === DEFAULT_THREAD_SWIPES.full &&
-    preferences.secondary === DEFAULT_THREAD_SWIPES.secondary
+    isDefaultPair(preferences, "left") && isDefaultPair(swipePair(preferences, "right"), "right")
   );
+}
+
+export function threadSwipeSettings(preferences: ThreadSwipePreferences) {
+  return (["left", "right"] as const).map((direction) => {
+    const pair = swipePair(preferences, direction);
+    return {
+      direction,
+      isDefault: isDefaultPair(pair, direction),
+      rows: [
+        { slot: "full", value: pair.full, choices: THREAD_SWIPE_ACTIONS },
+        {
+          slot: "secondary",
+          value: pair.secondary,
+          choices: THREAD_SWIPE_ACTIONS.filter((id) => differentActions(id, pair.full)),
+        },
+      ] as const,
+    };
+  });
+}
+
+export function resetThreadSwipe(
+  current: ThreadSwipePreferences,
+  direction: SwipeDirection,
+): ThreadSwipePreferences {
+  return direction === "left"
+    ? { ...current, ...DEFAULT_THREAD_SWIPES }
+    : { full: current.full, secondary: current.secondary };
 }
 
 export function changeThreadSwipe(
   current: ThreadSwipePreferences,
-  slot: keyof ThreadSwipePreferences,
+  slot: keyof SwipePair,
   id: string,
+  direction: SwipeDirection = "left",
 ): ThreadSwipePreferences {
+  const pair = swipePair(current, direction);
   const action = THREAD_SWIPE_ACTIONS.find((choice) => choice === id);
-  if (!action || current[slot] === action) return current;
-  if (slot === "secondary") {
-    return action === current.full ? current : { ...current, secondary: action };
-  }
-  return {
-    full: action,
-    secondary: action === current.secondary ? current.full : current.secondary,
-  };
+  if (!action || pair[slot] === action) return current;
+  if (slot === "secondary" && !differentActions(action, pair.full)) return current;
+  const next =
+    slot === "secondary"
+      ? { full: pair.full, secondary: action }
+      : {
+          full: action,
+          secondary: differentActions(action, pair.secondary) ? pair.secondary : pair.full,
+        };
+  if (direction === "left") return { ...current, ...next };
+  return isDefaultPair(next, direction)
+    ? resetThreadSwipe(current, direction)
+    : { ...current, right: next };
 }
 
 export function resolveThreadSwipeButtons(
   defaults: ReturnType<typeof resolveThreadListSwipeActions>,
   preferences: ThreadSwipePreferences = DEFAULT_THREAD_SWIPES,
-  thread: Pick<EnvironmentThreadShell, "pinnedAt" | "latestRun" | "runtime" | "source">,
+  thread: Pick<
+    EnvironmentThreadShell,
+    "pinnedAt" | "latestRun" | "lastVisitedAt" | "runtime" | "source"
+  >,
   canOperate: boolean,
   pinningSupported: boolean,
+  direction: SwipeDirection = "left",
 ) {
-  if (defaults.primary === "unsnooze" || hasDefaultThreadSwipes(preferences)) return defaults;
-  function resolve(id: ThreadSwipePreferences["full"]) {
+  if (
+    direction === "left" &&
+    (defaults.primary === "unsnooze" || isDefaultPair(preferences, "left"))
+  )
+    return defaults;
+  const pair = swipePair(preferences, direction);
+  function resolve(id: SwipeAction) {
     if (id === "settle") return defaults.primary;
     if (id === "snooze") return defaults.secondary;
     if (!canOperate) return null;
     if (id === "pin") return pinningSupported ? (thread.pinnedAt == null ? "pin" : "unpin") : null;
-    if (id === "mark-unread" && !canMarkThreadUnread(thread)) return null;
+    if (id === "toggle-read" || id === "mark-unread") {
+      if (!canMarkThreadUnread(thread)) return null;
+      return id === "toggle-read" && hasUnseenCompletion(thread) ? "mark-read" : "mark-unread";
+    }
     return id;
   }
   // A missing primary leaves the second button tap-only.
-  return {
-    primary: resolve(preferences.full),
-    secondary: resolve(preferences.secondary),
-  } as const;
+  return { primary: resolve(pair.full), secondary: resolve(pair.secondary) } as const;
 }
 
 function submenuOrSingle<A extends ThreadListMenuAction>(

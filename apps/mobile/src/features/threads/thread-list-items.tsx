@@ -2222,17 +2222,26 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       if (nativeEvent.event === "rename") handleRename();
       if (nativeEvent.event === "regenerate-title") handleRegenerateTitle();
       if (nativeEvent.event === "turn-into-project") void turnThreadIntoProject(thread);
-      if (nativeEvent.event === "mark-unread") {
-        void markThreadUnread({
-          environmentId: thread.environmentId,
-          input: { threadId: thread.id },
-        }).then((result) => {
+      if (nativeEvent.event === "mark-read" || nativeEvent.event === "mark-unread") {
+        const read = nativeEvent.event === "mark-read";
+        const visitedAt = read ? thread.latestRun?.completedAt : null;
+        if (read && !visitedAt) return;
+        const command = visitedAt
+          ? visitThread({
+              environmentId: thread.environmentId,
+              input: { threadId: thread.id, visitedAt },
+            })
+          : markThreadUnread({
+              environmentId: thread.environmentId,
+              input: { threadId: thread.id },
+            });
+        void command.then((result) => {
           if (result._tag === "Success") return;
           const error = squashAtomCommandFailure(result);
           Dialog.alert(
-            m(msg("Could not mark thread unread")),
+            read ? m(msg("Could not mark thread read")) : m(msg("Could not mark thread unread")),
             (error instanceof Error ? errorDisplayMessage(error, m) : null) ??
-              m(msg("The thread could not be marked unread.")),
+              (read ? m(msg("Try again.")) : m(msg("The thread could not be marked unread."))),
           );
         });
       }
@@ -2311,6 +2320,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
       handleUnsettle,
       handleUnsnooze,
       markThreadUnread,
+      visitThread,
       setCustomSnoozeOpen,
       snoozePresets,
       props.snoozePresets,
@@ -2362,6 +2372,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     canOperateThread,
     props.pinningSupported,
   );
+  const leading = resolveThreadSwipeButtons(
+    swipeActions,
+    props.threadSwipes,
+    thread,
+    canOperateThread,
+    props.pinningSupported,
+    "right",
+  );
   function swipeButton(id: typeof buttons.primary) {
     if (id === null) return null;
     if (id === swipeActions.primary) return defaultAction;
@@ -2394,6 +2412,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         },
       };
     }
+    if (id === "mark-read") {
+      return {
+        label: gt({ context: "short swipe button to mark a thread read" })`Read`,
+        icon: "eye" as const,
+        accessibilityLabel: `${gt`Mark read`}, ${thread.title}`,
+        onPress: () => handleMenuAction({ nativeEvent: { event: id } }),
+      };
+    }
     const [label, icon] =
       id === "pin"
         ? ([gt({ context: "verb, thread action" })`Pin`, "pin"] as const)
@@ -2416,6 +2442,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   }
   const primaryAction = swipeButton(buttons.primary ?? buttons.secondary);
   const secondaryAction = buttons.primary === null ? null : swipeButton(buttons.secondary);
+  const hasSwipe = primaryAction !== null || leading.primary !== null || leading.secondary !== null;
   const canUseMenu =
     canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary));
 
@@ -2683,15 +2710,14 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   // Without a swipeable, Pressable treats a drag across the row as a tap.
   const pressStartX = useRef<number | null>(null);
   const rowPress = (close: () => void) => ({
-    onPressIn:
-      primaryAction === null
-        ? (event: GestureResponderEvent) => {
-            pressStartX.current = event.nativeEvent.pageX;
-          }
-        : undefined,
+    onPressIn: !hasSwipe
+      ? (event: GestureResponderEvent) => {
+          pressStartX.current = event.nativeEvent.pageX;
+        }
+      : undefined,
     onPress: (event: GestureResponderEvent) => {
       if (
-        primaryAction === null &&
+        !hasSwipe &&
         pressStartX.current !== null &&
         Math.abs(event.nativeEvent.pageX - pressStartX.current) > 8
       )
@@ -2947,7 +2973,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           onSnooze={handleSnooze}
         />
       )}
-      {!primaryAction ? (
+      {!hasSwipe ? (
         <View style={swipeContainerStyle}>{withMenu(() => {})}</View>
       ) : (
         <ThreadSwipeable
@@ -2966,9 +2992,11 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             refreshSnoozeMinute();
             props.onSwipeableWillOpen(methods);
           }}
+          leadingAction={swipeButton(leading.primary)}
+          leadingSecondaryAction={swipeButton(leading.secondary)}
           primaryAction={primaryAction}
           secondaryAction={secondaryAction}
-          resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${buttons.primary}:${buttons.secondary}`}
+          resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${buttons.primary}:${buttons.secondary}:${leading.primary}:${leading.secondary}`}
           simultaneousWith={props.simultaneousSwipeGesture}
           threadTitle={thread.title}
         >

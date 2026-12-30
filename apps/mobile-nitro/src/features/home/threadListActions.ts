@@ -717,6 +717,20 @@ export async function renameThread(input: Thread) {
   }
 }
 
+export function markThreadRead(thread: Thread) {
+  const visitedAt = thread.latestRun?.completedAt;
+  if (!visitedAt) return;
+  void runAtomCommand(
+    appAtomRegistry,
+    threadEnvironment.visit,
+    { environmentId: thread.environmentId, input: { threadId: thread.id, visitedAt } },
+    { reportFailure: false },
+  ).then((result) => {
+    if (result._tag === "Success") return;
+    alert(m(msg("Could not mark thread read")), failureText(result.cause, m(msg("Try again."))));
+  });
+}
+
 export function markThreadUnread(thread: Thread) {
   void runAtomCommand(
     appAtomRegistry,

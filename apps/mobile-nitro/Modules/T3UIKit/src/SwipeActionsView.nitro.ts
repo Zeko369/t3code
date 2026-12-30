@@ -6,12 +6,13 @@ import type { MenuItem } from "./ContextMenuView.nitro";
 export * from "#nitro/SwipeActionsView";
 
 /**
- * A trailing swipe action: a colored circle with an SF Symbol and a label under it. A non-empty
+ * A swipe action: a colored circle with an SF Symbol and a label under it. A non-empty
  * `menu` opens a native menu on tap instead, and reports the chosen item's id. Colors are CSS
  * strings (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`).
  */
 export interface SwipeAction {
   readonly id: string;
+  readonly leading: boolean;
   readonly title: string;
   readonly accessibilityLabel: string;
   readonly systemImage: string;
@@ -24,9 +25,8 @@ export interface SwipeAction {
 }
 
 /**
- * A row swipe. iOS: dragging the children left reveals `actions` (the first action determines full
- * swipe behavior), one row open at a time. Android, like Gmail: a swipe past the threshold runs the
- * first action (left) or the second (right). An empty `actions` disables swiping.
+ * A partial swipe reveals the actions on that edge. A full swipe runs the first action.
+ * On Android a single dismiss action runs directly. An empty `actions` disables swiping.
  */
 @iOS({ language: "swift", implementation: { className: "HybridSwipeActionsView" } })
 @Android({ language: "kotlin", implementation: { className: "HybridSwipeActionsView" } })

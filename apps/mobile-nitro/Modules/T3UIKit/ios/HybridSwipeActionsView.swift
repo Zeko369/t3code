@@ -58,7 +58,7 @@ private enum Metrics {
 }
 
 /// apps/mobile's thread row swipe (thread-swipe-actions.tsx). The React children are this view's
-/// subviews and slide left by a transform; the actions sit behind them at the trailing edge.
+/// subviews and slide by a transform; the actions sit behind them at the revealed edge.
 final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
   private static weak var openRow: SwipeActionsHostView?
 
@@ -66,10 +66,12 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
     didSet {
       // Rows re-render often with the same actions; rebuilding their buttons costs a frame.
       guard actions != oldValue else { return }
+      leadingActions = actions.filter(\.leading)
+      trailingActions = actions.filter { !$0.leading }
       updatePanEnabled()
       buttonsNeedUpdating = true
       accessibilityActionsDirty = true
-      if actions.isEmpty {
+      if currentActions.isEmpty {
         rebuildButtons()
         reset()
       }
@@ -115,7 +117,14 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
   private var cachedAccessibilityActions: [UIAccessibilityCustomAction]?
   private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
   private let haptics = UIImpactFeedbackGenerator(style: .medium)
-  /// How far the content is moved left.
+  private var leadingActions: [SwipeAction] = []
+  private var trailingActions: [SwipeAction] = []
+  private var leading = false {
+    didSet { if leading != oldValue { buttonsNeedUpdating = true } }
+  }
+  private var currentActions: [SwipeAction] { leading ? leadingActions : trailingActions }
+  private var direction: CGFloat { leading ? 1 : -1 }
+  /// Distance from the closed position, measured towards the active side.
   private var reveal: CGFloat = 0 {
     didSet {
       if (oldValue > 0) != (reveal > 0) { updateScrollPan() }
@@ -134,7 +143,7 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
   /// The rows below closing up after a full swipe; it outlives this view's reuse for another row.
   private weak var gapClose: SwipeGapClose?
 
-  private var actionsWidth: CGFloat { Metrics.slotWidth * CGFloat(actions.count) }
+  private var actionsWidth: CGFloat { Metrics.slotWidth * CGFloat(currentActions.count) }
   private var fullSwipeThreshold: CGFloat {
     max(actionsWidth + 44, bounds.width * 0.58)
   }
@@ -259,12 +268,11 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
     let height = bounds.height
     let width = actionsWidth
     actionsView.bounds = CGRect(x: 0, y: 0, width: width, height: height)
-    actionsView.center = CGPoint(x: bounds.width - width / 2, y: height / 2)
-    // Slides in glued to the content's trailing edge, then stays pinned while the pill stretches.
-    actionsView.transform = CGAffineTransform(translationX: max(width - reveal, 0), y: 0)
-    for view in contentViews { view.transform = CGAffineTransform(translationX: -reveal, y: 0) }
+    actionsView.center = CGPoint(x: leading ? width / 2 : bounds.width - width / 2, y: height / 2)
+    actionsView.transform = CGAffineTransform(translationX: -direction * max(width - reveal, 0), y: 0)
+    for view in contentViews { view.transform = CGAffineTransform(translationX: direction * reveal, y: 0) }
     cover.isHidden = false
-    cover.frame = CGRect(x: 0, y: 0, width: max(bounds.width - reveal, 0), height: height)
+    cover.frame = CGRect(x: leading ? reveal : 0, y: 0, width: max(bounds.width - reveal, 0), height: height)
     layoutButtons(height: height)
   }
 
@@ -287,27 +295,28 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
         ? progress(reveal, from: Metrics.slotWidth * 0.55, to: width * 0.85)
         : progress(reveal, from: 8, to: Metrics.slotWidth * 0.72)
       button.transform = .identity
+      let slot = leading ? buttons.count - index - 1 : index
       button.frame = CGRect(
-        x: Metrics.slotWidth * CGFloat(index), y: 0, width: Metrics.slotWidth, height: height)
+        x: Metrics.slotWidth * CGFloat(slot), y: 0, width: Metrics.slotWidth, height: height)
       button.alpha = primary ? entry : entry * (1 - fullProgress)
       let scale = 0.78 + 0.22 * entry
       button.transform = CGAffineTransform(
-        translationX: 22 * (1 - entry) - (primary ? 0 : stretch), y: 0
+        translationX: direction * ((primary ? 0 : stretch) - 22 * (1 - entry)), y: 0
       ).scaledBy(x: scale, y: scale)
 
       let circleLeft = (Metrics.slotWidth - circle) / 2
       let pillStretch = primary ? stretch : 0
       button.pill.frame = CGRect(
-        x: circleLeft - pillStretch, y: circleTop, width: circle + pillStretch, height: circle)
+        x: leading ? circleLeft : circleLeft - pillStretch, y: circleTop, width: circle + pillStretch, height: circle)
       button.pill.layer.cornerRadius = circle / 2
       button.icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(
         pointSize: isCompact ? Metrics.compactIcon : Metrics.icon, weight: .semibold)
       button.icon.frame = CGRect(
-        x: circleLeft - pillStretch * (0.5 + armedProgress * 0.5), y: circleTop,
+        x: circleLeft + direction * pillStretch * (0.5 + armedProgress * 0.5), y: circleTop,
         width: circle, height: circle)
       button.label.isHidden = !showsLabel
       button.label.frame = CGRect(
-        x: -pillStretch * 0.5, y: circleTop + circle + (isCompact ? 0 : Metrics.labelOffset),
+        x: direction * pillStretch * 0.5, y: circleTop + circle + (isCompact ? 0 : Metrics.labelOffset),
         width: Metrics.slotWidth, height: Metrics.labelHeight)
       button.label.alpha =
         primary
@@ -325,7 +334,7 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
   private func rebuildButtons() {
     buttonsNeedUpdating = false
     for button in buttons { button.removeFromSuperview() }
-    buttons = actions.map { action in
+    buttons = currentActions.map { action in
       let button = SwipeActionButton(action: action, labelColor: labelColor)
       if action.menu.isEmpty {
         button.addAction(
@@ -363,7 +372,9 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
   }
 
   private func buildAccessibilityActions() -> [UIAccessibilityCustomAction] {
-    actions.flatMap { action -> [UIAccessibilityCustomAction] in
+    var seen = Set<String>()
+    return actions.flatMap { action -> [UIAccessibilityCustomAction] in
+      guard seen.insert(action.id).inserted else { return [] }
       guard !action.menu.isEmpty else {
         return [customAction(action.accessibilityLabel, id: action.id)]
       }
@@ -390,9 +401,9 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
     guard !dismissed else { return false }
     let velocity = pan.velocity(in: self)
     guard abs(velocity.x) > abs(velocity.y) else { return false }
-    guard reveal > 0 || velocity.x < 0 else { return false }
     resolveLazyActions(force: true)
-    return !actions.isEmpty
+    if reveal == 0 { leading = velocity.x > 0 }
+    return !currentActions.isEmpty
   }
 
   /// A row that reports a press after a short hold (Pressable's `onPressStart`) may already hold
@@ -409,9 +420,9 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
     case .began:
       cancelContentHolds()
       if let animator, animator.isRunning {
-        let current = contentViews.first?.layer.presentation()?.affineTransform().tx ?? -reveal
+        let current = contentViews.first?.layer.presentation()?.affineTransform().tx ?? direction * reveal
         animator.stopAnimation(true)
-        reveal = max(-current, 0)
+        reveal = max(direction * current, 0)
       }
       animator = nil
       panStartReveal = reveal
@@ -420,19 +431,19 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
       Self.openRow = self
       haptics.prepare()
     case .changed:
-      let limit = actions.first?.fullSwipe == "none" ? actionsWidth : bounds.width
-      reveal = min(max(panStartReveal - recognizer.translation(in: self).x, 0), limit)
+      let limit = currentActions.first?.fullSwipe == "none" ? actionsWidth : bounds.width
+      reveal = min(max(panStartReveal + direction * recognizer.translation(in: self).x, 0), limit)
       let nowArmed = reveal >= fullSwipeThreshold
       if nowArmed, !armed { haptics.impactOccurred() }
       armed = nowArmed
       apply()
     case .ended, .cancelled, .failed:
-      let velocity = recognizer.velocity(in: self).x
+      let velocity = direction * recognizer.velocity(in: self).x
       if recognizer.state == .ended, reveal >= fullSwipeThreshold {
         commitFullSwipe()
         return
       }
-      let projected = reveal - velocity * 0.05
+      let projected = reveal + velocity * 0.05
       let opens =
         recognizer.state == .ended
         && (panStartReveal > 0
@@ -474,7 +485,7 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
     animator?.stopAnimation(true)
     let distance = target - reveal
     // Matches apps/mobile's spring: damping 26, mass 0.7, stiffness 330.
-    let initial = distance == 0 ? 0 : -velocity / distance
+    let initial = distance == 0 ? 0 : velocity / distance
     let timing = UISpringTimingParameters(
       mass: 0.7, stiffness: 330, damping: 26,
       initialVelocity: CGVector(dx: min(max(initial, -30), 30), dy: 0))
@@ -487,7 +498,7 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
   }
 
   private func commitFullSwipe() {
-    guard let action = actions.first, action.fullSwipe != "none" else { return }
+    guard let action = currentActions.first, action.fullSwipe != "none" else { return }
     if action.fullSwipe == "close" {
       close()
       onAction?.callAndForget(action.id)
@@ -501,7 +512,7 @@ final class SwipeActionsHostView: UIView, UIGestureRecognizerDelegate {
       duration: 0.22, controlPoint1: CGPoint(x: 0.215, y: 0.61), controlPoint2: CGPoint(x: 0.355, y: 1))
     animator.addAnimations { [weak self] in
       guard let self else { return }
-      for view in self.contentViews { view.transform = CGAffineTransform(translationX: -self.reveal, y: 0) }
+      for view in self.contentViews { view.transform = CGAffineTransform(translationX: self.direction * self.reveal, y: 0) }
       self.actionsView.alpha = 0
     }
     animator.addCompletion { [weak self] _ in

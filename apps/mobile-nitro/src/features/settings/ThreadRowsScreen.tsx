@@ -2,9 +2,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
 import {
   changeThreadSwipe,
-  hasDefaultThreadSwipes,
-  DEFAULT_THREAD_SWIPES,
-  THREAD_SWIPE_ACTIONS,
+  resetThreadSwipe,
+  threadSwipeSettings,
 } from "@t3tools/client-runtime/state/thread-list";
 import type { ThreadListProvider } from "@t3tools/client-runtime/state/thread-list-environments";
 import { resolveThreadProviderInstance } from "@t3tools/client-runtime/state/thread-provider-instance";
@@ -194,17 +193,10 @@ export function ThreadRowsScreen() {
     settle: m(msg({ context: "verb, thread action" })`Settle`),
     pin: m(msg({ context: "verb, thread action" })`Pin`),
     "copy-thread": m(msg("Copy thread")),
+    "toggle-read": m(msg("Mark read or unread")),
     "mark-unread": m(msg("Mark unread")),
     snooze: m(msg({ context: "verb, thread action" })`Snooze`),
   };
-  const swipeRows = [
-    { slot: "full", title: m(msg("Full swipe")), choices: THREAD_SWIPE_ACTIONS },
-    {
-      slot: "secondary",
-      title: m(msg("Second button")),
-      choices: THREAD_SWIPE_ACTIONS.filter((id) => id !== swipes.full),
-    },
-  ] as const;
   const layout = resolveSidebarRowLayout(preferences.threadRowLayout, MOBILE_DEFAULT_STORED_LAYOUT);
   const rowLayout = withoutSidebarRowItem(layout, "terminals");
   const isDefault = isDefaultSidebarRowLayout(layout, MOBILE_DEFAULT_STORED_LAYOUT);
@@ -616,41 +608,71 @@ export function ThreadRowsScreen() {
               }
             />
           </Fragment>
-          <GroupedSection
-            title={m(msg("Swipe actions"))}
-            footer={m(msg("A full swipe runs the first button. Snooze opens a time picker."))}
-          >
-            {swipeRows.map(({ slot, title, choices }) => (
-              <View key={slot}>
-                <GroupedRow
-                  title={title}
-                  detail={swipeLabels[swipes[slot]]}
-                  accessory={<MenuChevron />}
-                />
-                <MenuOverlay
-                  accessibilityTitle={`${title}, ${swipeLabels[swipes[slot]]}`}
-                  items={choices.map((id) => ({
-                    id,
-                    title: swipeLabels[id],
-                    group: slot,
-                    on: id === swipes[slot],
-                  }))}
-                  onSelect={(id) =>
-                    void savePreferences({
-                      threadSwipes: changeThreadSwipe(readPreferences().threadSwipes, slot, id),
-                    })
-                  }
-                />
-              </View>
-            ))}
-            {!hasDefaultThreadSwipes(swipes) ? (
-              <GroupedRow
-                title={m(msg("Reset swipe actions"))}
-                tint={theme.primaryText}
-                onPress={() => void savePreferences({ threadSwipes: DEFAULT_THREAD_SWIPES })}
-              />
-            ) : null}
-          </GroupedSection>
+          {threadSwipeSettings(swipes).map(({ direction, isDefault, rows }) => {
+            const heading = direction === "left" ? m(msg("Swipe left")) : m(msg("Swipe right"));
+            return (
+              <GroupedSection
+                key={direction}
+                title={heading}
+                {...(direction === "right"
+                  ? {
+                      footer: m(
+                        msg(
+                          "Swipe partway to reveal both buttons. A full swipe runs the first action.",
+                        ),
+                      ),
+                    }
+                  : {})}
+              >
+                {rows.map(({ slot, value, choices }) => {
+                  const title = slot === "full" ? m(msg("Full swipe")) : m(msg("Second button"));
+                  return (
+                    <View key={slot}>
+                      <GroupedRow
+                        title={title}
+                        detail={swipeLabels[value]}
+                        accessory={<MenuChevron />}
+                      />
+                      <MenuOverlay
+                        accessibilityTitle={`${heading}, ${title}, ${swipeLabels[value]}`}
+                        items={choices.map((id) => ({
+                          id,
+                          title: swipeLabels[id],
+                          group: slot,
+                          on: id === value,
+                        }))}
+                        onSelect={(id) =>
+                          void savePreferences({
+                            threadSwipes: changeThreadSwipe(
+                              readPreferences().threadSwipes,
+                              slot,
+                              id,
+                              direction,
+                            ),
+                          })
+                        }
+                      />
+                    </View>
+                  );
+                })}
+                {!isDefault ? (
+                  <GroupedRow
+                    title={
+                      direction === "left"
+                        ? m(msg("Reset left swipe"))
+                        : m(msg("Reset right swipe"))
+                    }
+                    tint={theme.primaryText}
+                    onPress={() =>
+                      void savePreferences({
+                        threadSwipes: resetThreadSwipe(readPreferences().threadSwipes, direction),
+                      })
+                    }
+                  />
+                ) : null}
+              </GroupedSection>
+            );
+          })}
         </>
       ) : null}
     </SettingsPage>

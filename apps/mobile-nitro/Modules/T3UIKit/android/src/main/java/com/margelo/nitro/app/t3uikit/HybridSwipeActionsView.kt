@@ -42,6 +42,7 @@ import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.NitroViewGroup
 import com.margelo.nitro.renderer.ViewOperations
 import com.margelo.nitro.renderer.ViewState
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -117,9 +118,7 @@ private constructor(
 }
 
 // Android's list swipe, like Gmail: the row rounds into a card and follows the finger, and a pill
-// in the action's color stretches into the space it leaves, its icon centered. Left runs the first action, right the second. Past the threshold
-// (or flung) the row flies off and the action runs; short of it, the row springs back. An action
-// with a menu springs back and opens its menu instead, like Gmail's snooze.
+// stretches into the space it leaves. An edge with two actions or a tap-only action can rest open.
 private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   private val density = resources.displayMetrics.density
   private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
@@ -133,6 +132,14 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   private val icons = HashMap<String, Drawable?>()
 
   private var resolvedActions: Array<SwipeAction> = emptyArray()
+    set(value) {
+      field = value
+      leading = value.filter { it.leading }
+      trailing = value.filterNot { it.leading }
+    }
+  private var leading: List<SwipeAction> = emptyList()
+  private var trailing: List<SwipeAction> = emptyList()
+  private var open = false
   private var actionsLoaded = false
   var hasActions: Boolean = false
   var compact: Boolean = false
@@ -165,7 +172,10 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
   private var iconAnim: ValueAnimator? = null
 
-  private val thresholdPx get() = max(96f * density, width * 0.4f)
+  private val slotPx get() = 58f * density
+  private val thresholdPx get() =
+    if (hasTray) max(activeActions.size * slotPx + 44f * density, width * 0.58f)
+    else max(96f * density, width * 0.4f)
   // A lazy provider only swipes while the row says it has actions: a row that cannot swipe keeps
   // its provider mounted, and asking it on every drag would call into JavaScript for nothing.
   private val swipeEnabled get() =
@@ -190,11 +200,23 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     actionsLoaded = true
   }
 
-  /** The action a swipe in this direction runs: left the first, right the second. */
-  private fun actionFor(offset: Float): SwipeAction? =
-    if (offset < 0f) resolvedActions.getOrNull(0) else if (offset > 0f) resolvedActions.getOrNull(1) else null
+  private val activeActions get() = if (offsetPx > 0f) leading else trailing
+  private val hasTray get() = activeActions.size > 1 || activeActions.firstOrNull()?.fullSwipe == "none" ||
+    activeActions.firstOrNull()?.fullSwipe == "close"
+  private fun actionFor(offset: Float): SwipeAction? = when {
+    offset > 0f -> leading.firstOrNull()
+    offset < 0f -> trailing.firstOrNull()
+    else -> null
+  }
+
+  private fun setOpen(next: Boolean) {
+    open = next
+    if (next) openRow = WeakReference(this)
+    else if (openRow?.get() === this) openRow = null
+  }
 
   fun resetSnap() {
+    setOpen(false)
     gone = false
     // The rows below keep sliding: this view may be reused for another row as the list updates.
     gapClose = null
@@ -209,6 +231,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
 
   fun closeAnimated() {
+    setOpen(false)
     armed = false
     flyAnim?.cancel()
     // A row that went away and comes back (its action failed) reopens its place first.
@@ -404,6 +427,7 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
 
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
+    if (open) resetSnap()
     gapClose = null
     springAnim?.cancel()
     flyAnim?.cancel()
@@ -412,15 +436,22 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
 
   override fun dispatchDraw(canvas: Canvas) {
     val action = actionFor(offsetPx)
-    if (action != null && abs(offsetPx) > 0.5f && !gone) drawBackdrop(canvas, action)
+    if (action != null && abs(offsetPx) > 0.5f && !gone) {
+      val reveal = abs(offsetPx)
+      val outer = activeActions.getOrNull(1)
+      val outerWidth = if (outer == null) 0f else min(reveal / 2f, slotPx) *
+        (1f - ((reveal - 2f * slotPx) / (thresholdPx - 2f * slotPx)).coerceIn(0f, 1f))
+      if (outer != null) drawBackdrop(canvas, outer, 0f, outerWidth)
+      drawBackdrop(canvas, action, outerWidth, reveal)
+    }
     super.dispatchDraw(canvas)
   }
 
-  private fun drawBackdrop(canvas: Canvas, action: SwipeAction) {
+  private fun drawBackdrop(canvas: Canvas, action: SwipeAction, start: Float, end: Float) {
     val gap = PILL_GAP_DP * density
-    val edge = PILL_EDGE_DP * density
+    val edge = start + PILL_EDGE_DP * density
     val inset = PILL_INSET_DP * density
-    val reveal = abs(offsetPx) - gap - edge
+    val reveal = end - gap - edge
     if (reveal <= 0f) return
     val fromRight = offsetPx < 0f
     if (fromRight) {
@@ -464,10 +495,12 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     if (!swipeEnabled) return false
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
+        openRow?.get()?.takeUnless { it === this }?.closeAnimated()
         refreshLazyActions()
         downX = event.x
         downY = event.y
         dragging = false
+        if (open) return true
       }
       MotionEvent.ACTION_MOVE -> {
         val dx = event.x - downX
@@ -506,14 +539,21 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
       }
       MotionEvent.ACTION_MOVE -> {
         val dx = event.x - downX
-        if (!dragging && abs(dx) > touchSlop && abs(dx) > abs(event.y - downY) && canSwipe(dx)) startDrag()
+        if (!dragging && abs(dx) > touchSlop && abs(dx) > abs(event.y - downY) && (open || canSwipe(dx))) startDrag()
         if (dragging) {
-          // A side with no action resists instead of revealing nothing.
-          val next = if (actionFor(dx) == null) dx * 0.15f else dx
+          val delta = event.x - downX
+          val action = actionFor(delta)
+          val next = when {
+            open && delta * offsetPx <= 0f -> 0f
+            action == null -> delta * 0.15f
+            action.fullSwipe == "none" -> delta.coerceIn(-slotPx, slotPx)
+            else -> delta
+          }
           setOffset(next.coerceIn(-width.toFloat(), width.toFloat()))
-          setArmed(actionFor(offsetPx) != null && abs(offsetPx) >= thresholdPx)
+          setArmed(action != null && action.fullSwipe != "none" && abs(offsetPx) >= thresholdPx)
           return true
         }
+        return open
       }
       MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
         parent?.requestDisallowInterceptTouchEvent(false)
@@ -522,15 +562,32 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
         val vx = vt?.xVelocity ?: 0f
         vt?.recycle()
         velocityTracker = null
-        if (!dragging) return false
+        if (!dragging) {
+          if (!open) return false
+          val x = if (offsetPx > 0f) downX else width - downX
+          val index = activeActions.lastIndex - (x / slotPx).toInt()
+          val tapped = if (event.actionMasked == MotionEvent.ACTION_UP &&
+            abs(event.x - downX) <= touchSlop && abs(event.y - downY) <= touchSlop
+          ) activeActions.getOrNull(index) else null
+          closeAnimated()
+          if (tapped != null) {
+            if (tapped.menu.isNotEmpty()) showMenu(tapped, if (tapped.leading) Gravity.START else Gravity.END)
+            else onAction?.callAndForget(tapped.id)
+          }
+          return true
+        }
         dragging = false
         val action = actionFor(offsetPx)
         val direction = if (offsetPx < 0f) -1f else 1f
         val flung = abs(vx) > minFlingVelocity * 4 && vx * direction > 0f && abs(offsetPx) > thresholdPx * 0.35f
-        val commit = event.actionMasked == MotionEvent.ACTION_UP && action != null && (armed || flung)
+        val released = event.actionMasked == MotionEvent.ACTION_UP
+        val commit = released && action != null && (armed || (!hasTray && flung))
+        val trayWidth = activeActions.size * slotPx
+        val reveal = released && !commit && hasTray && abs(offsetPx) >= trayWidth * 0.42f
+        setOpen(reveal)
         setArmed(false)
         if (!commit || action == null) {
-          animateOffsetTo(0f)
+          animateOffsetTo(if (reveal) direction * trayWidth else 0f)
         } else {
           run(action, direction, vx)
         }
@@ -574,13 +631,13 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
       if (!swipeEnabled) return
       refreshLazyActions()
       ensureActionsLoaded()
-      for ((id, action) in accessibilityActionIds.zip(resolvedActions)) {
+      for ((id, action) in accessibilityActionIds.zip(resolvedActions.distinctBy { it.id })) {
         info.addAction(AccessibilityActionCompat(id, action.accessibilityLabel.ifEmpty { action.title }))
       }
     }
 
     override fun performAccessibilityAction(host: View, id: Int, args: Bundle?): Boolean {
-      val action = resolvedActions.getOrNull(accessibilityActionIds.indexOf(id))
+      val action = resolvedActions.distinctBy { it.id }.getOrNull(accessibilityActionIds.indexOf(id))
       if (action == null || !swipeEnabled) return super.performAccessibilityAction(host, id, args)
       if (action.menu.isNotEmpty()) showMenu(action, Gravity.END) else onAction?.callAndForget(action.id)
       return true
@@ -612,10 +669,12 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
   }
 
   private companion object {
-    // Custom actions need resource ids; one for each swipe direction.
+    private var openRow: WeakReference<SwipeActionsHostView>? = null
     val accessibilityActionIds = listOf(
       androidx.core.R.id.accessibility_custom_action_0,
       androidx.core.R.id.accessibility_custom_action_1,
+      androidx.core.R.id.accessibility_custom_action_2,
+      androidx.core.R.id.accessibility_custom_action_3,
     )
     const val CARD_CORNER_DP = 16f
     const val PILL_GAP_DP = 6f

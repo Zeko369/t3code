@@ -1400,6 +1400,9 @@ function ThreadListRowView(props: ThreadRowData) {
       case "mark-unread":
         Actions.markThreadUnread(thread);
         return;
+      case "mark-read":
+        Actions.markThreadRead(thread);
+        return;
       case "share-guest":
         navigation.push("ThreadGuestShare", {
           environmentId: thread.environmentId,
@@ -1528,25 +1531,41 @@ function ThreadListRowView(props: ThreadRowData) {
     return triageOnly ? filterMenu(menu, (id) => TRIAGE_ACTION_IDS.has(id)) : menu;
   };
 
+  const buttonsFor = (defaults: ReturnType<typeof resolveSwipeActions>) => ({
+    left: resolveThreadSwipeButtons(
+      defaults,
+      context.threadSwipes,
+      thread,
+      canOperate,
+      context.pinningSupported,
+    ),
+    right: resolveThreadSwipeButtons(
+      defaults,
+      context.threadSwipes,
+      thread,
+      canOperate,
+      context.pinningSupported,
+      "right",
+    ),
+  });
   const customButtons = hasDefaultThreadSwipes(context.threadSwipes)
     ? null
-    : resolveThreadSwipeButtons(
-        resolveSwipeActions(),
-        context.threadSwipes,
-        thread,
-        canOperate,
-        context.pinningSupported,
-      );
+    : buttonsFor(resolveSwipeActions());
   const canSwipe =
-    (customButtons?.primary !== null || customButtons.secondary !== null) &&
+    (customButtons === null ||
+      customButtons.left.primary !== null ||
+      customButtons.left.secondary !== null ||
+      customButtons.right.primary !== null ||
+      customButtons.right.secondary !== null) &&
     (canOperate || (triageOnly && TRIAGE_ACTION_IDS.has(resolveSwipeActions().primary)));
   const swipeActionSpecs = (): SwipeActionSpec[] => {
     if (!canSwipe) return [];
     const defaults = resolveSwipeActions();
-    const buttons = customButtons ?? defaults;
+    const { left: buttons, right: leading } = customButtons ?? buttonsFor(defaults);
     const action = (
       id: keyof typeof SWIPE_BUTTONS,
       tone: SwipeActionSpec["tone"],
+      leading = false,
     ): SwipeActionSpec => {
       const spec = SWIPE_BUTTONS[id];
       const title =
@@ -1555,9 +1574,15 @@ function ThreadListRowView(props: ThreadRowData) {
           : m(spec.label);
       return {
         id,
+        leading,
         title: "shortLabel" in spec ? m(spec.shortLabel) : title,
         tone,
-        fullSwipe: tone === "secondary" ? "none" : id === "snooze" ? "close" : "dismiss",
+        fullSwipe:
+          tone === "secondary"
+            ? "none"
+            : id === "settle" || id === "unsettle" || id === "archive" || id === "unsnooze"
+              ? "dismiss"
+              : "close",
         ...(id === "snooze" && tone === "secondary"
           ? {
               menu: {
@@ -1576,6 +1601,8 @@ function ThreadListRowView(props: ThreadRowData) {
     const actions: SwipeActionSpec[] = [];
     if (buttons.primary !== null) actions.push(action(buttons.primary, "primary"));
     if (buttons.secondary !== null) actions.push(action(buttons.secondary, "secondary"));
+    if (leading.primary !== null) actions.push(action(leading.primary, "primary", true));
+    if (leading.secondary !== null) actions.push(action(leading.secondary, "secondary", true));
     return actions;
   };
 
@@ -1931,7 +1958,7 @@ function ThreadListRowView(props: ThreadRowData) {
       actions={swipeActionSpecs}
       hasActions={canSwipe}
       compact={variant !== "card"}
-      resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${canSwipe}:${customButtons?.primary}:${customButtons?.secondary}`}
+      resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${canSwipe}:${customButtons?.left.primary}:${customButtons?.left.secondary}:${customButtons?.right.primary}:${customButtons?.right.secondary}:${thread.lastVisitedAt}:${thread.latestRun?.completedAt}:${context.pinningSupported}`}
       background={
         sidebarPane ? theme.drawer : context.selected ? theme.splitSelection : theme.screen
       }
@@ -1963,6 +1990,11 @@ const SWIPE_BUTTONS = {
     label: msg("Mark unread"),
     shortLabel: msg({ context: "short swipe button to mark a thread unread" })`Unread`,
     icon: "envelope.badge",
+  },
+  "mark-read": {
+    label: msg("Mark read"),
+    shortLabel: msg({ context: "short swipe button to mark a thread read" })`Read`,
+    icon: "eye",
   },
   archive: {
     label: msg({ context: "verb, thread action" })`Archive`,

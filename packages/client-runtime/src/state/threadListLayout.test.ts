@@ -15,6 +15,7 @@ import {
   DEFAULT_THREAD_SWIPES,
   getThreadListOrderedSection,
   partitionThreadList,
+  resetThreadSwipe,
   resolveThreadGroupHeadingAction,
   resolveThreadListSwipeActions,
   resolveThreadSwipeButtons,
@@ -84,7 +85,7 @@ it("keeps flat project-folder rows in send order when threads share a hidden gro
   expect(activeThreads.map((row) => row.id)).toEqual(["latest", "middle-grouped", "older-grouped"]);
 });
 
-it("swaps Snooze into full swipe without promoting the second button when snooze is gated", () => {
+it("keeps the second button tap-only when a full swipe is unavailable on either side", () => {
   const swipes = changeThreadSwipe(DEFAULT_THREAD_SWIPES, "full", "snooze");
   expect(swipes).toEqual({ full: "snooze", secondary: "settle" });
   const defaults = { primary: "settle", secondary: "snooze" } as const;
@@ -104,6 +105,18 @@ it("swaps Snooze into full swipe without promoting the second button when snooze
   });
   const wake = { primary: "unsnooze", secondary: null } as const;
   expect(resolveThreadSwipeButtons(wake, swipes, active!, true, true)).toEqual(wake);
+
+  const both = changeThreadSwipe(copy, "secondary", "settle", "right");
+  const noResult = { ...active!, latestRun: null };
+  expect(resolveThreadSwipeButtons(defaults, both, noResult, true, true, "right")).toEqual({
+    primary: null,
+    secondary: "settle",
+  });
+  expect(resetThreadSwipe(both, "right")).toEqual(copy);
+  expect(resetThreadSwipe(both, "left").right).toEqual({
+    full: "toggle-read",
+    secondary: "settle",
+  });
 });
 
 describe("buildThreadListItems", () => {

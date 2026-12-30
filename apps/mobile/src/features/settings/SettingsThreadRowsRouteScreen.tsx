@@ -1,8 +1,8 @@
 import {
   changeThreadSwipe,
-  hasDefaultThreadSwipes,
+  resetThreadSwipe,
   DEFAULT_THREAD_SWIPES,
-  THREAD_SWIPE_ACTIONS,
+  threadSwipeSettings,
 } from "@t3tools/client-runtime/state/thread-list";
 import { Menu } from "../../components/ui/Menu";
 import { SettingsRow } from "./components/SettingsRow";
@@ -265,17 +265,10 @@ export function SettingsThreadRowsRouteScreen() {
     settle: gt({ context: "verb, thread action" })`Settle`,
     pin: gt({ context: "verb, thread action" })`Pin`,
     "copy-thread": gt`Copy thread`,
+    "toggle-read": gt`Mark read or unread`,
     "mark-unread": gt`Mark unread`,
     snooze: gt({ context: "verb, thread action" })`Snooze`,
   };
-  const swipeRows = [
-    { slot: "full", title: gt`Full swipe`, choices: THREAD_SWIPE_ACTIONS },
-    {
-      slot: "secondary",
-      title: gt`Second button`,
-      choices: THREAD_SWIPE_ACTIONS.filter((id) => id !== swipes.full),
-    },
-  ] as const;
   const layout = resolveSidebarRowLayout(
     AsyncResult.isSuccess(preferences) ? (preferences.value.threadRowLayout ?? {}) : {},
     MOBILE_DEFAULT_STORED_LAYOUT,
@@ -508,50 +501,80 @@ export function SettingsThreadRowsRouteScreen() {
             }}
           />
         </View>
-        <SettingsSection
-          title={gt`Swipe actions`}
-          footer={gt`A full swipe runs the first button. Snooze opens a time picker.`}
-        >
-          {swipeRows.map(({ slot, title, choices }) => (
-            <Menu
-              key={slot}
-              title={title}
-              actions={choices.map((id) => ({
-                id,
-                title: swipeLabels[id],
-                state: id === swipes[slot] ? ("on" as const) : ("off" as const),
-              }))}
-              onPressAction={({ nativeEvent }) => {
-                const id = nativeEvent.event;
-                void save({
-                  transform: (current) => ({
-                    threadSwipes: changeThreadSwipe(
-                      current.threadSwipes ?? DEFAULT_THREAD_SWIPES,
-                      slot,
-                      id,
-                    ),
-                  }),
-                });
-              }}
+        {threadSwipeSettings(swipes).map(({ direction, isDefault, rows }) => {
+          const heading = direction === "left" ? gt`Swipe left` : gt`Swipe right`;
+          return (
+            <SettingsSection
+              key={direction}
+              title={heading}
+              {...(direction === "right"
+                ? {
+                    footer: gt`Swipe partway to reveal both buttons. A full swipe runs the first action.`,
+                  }
+                : {})}
             >
-              <SettingsRow
-                disabled={!ready}
-                icon={slot === "full" ? "arrow.left" : "ellipsis"}
-                label={title}
-                valuePosition="trailing"
-                value={swipeLabels[swipes[slot]]}
-              />
-            </Menu>
-          ))}
-          {!hasDefaultThreadSwipes(swipes) ? (
-            <Button
-              label={gt`Reset swipe actions`}
-              tone="text"
-              fullWidth
-              onPress={() => void save({ threadSwipes: DEFAULT_THREAD_SWIPES })}
-            />
-          ) : null}
-        </SettingsSection>
+              {rows.map(({ slot, value, choices }) => {
+                const title = slot === "full" ? gt`Full swipe` : gt`Second button`;
+                return (
+                  <Menu
+                    key={slot}
+                    title={`${heading} · ${title}`}
+                    accessibilityLabel={`${heading}, ${title}, ${swipeLabels[value]}`}
+                    actions={choices.map((id) => ({
+                      id,
+                      title: swipeLabels[id],
+                      state: id === value ? ("on" as const) : ("off" as const),
+                    }))}
+                    onPressAction={({ nativeEvent }) => {
+                      const id = nativeEvent.event;
+                      void save({
+                        transform: (current) => ({
+                          threadSwipes: changeThreadSwipe(
+                            current.threadSwipes ?? DEFAULT_THREAD_SWIPES,
+                            slot,
+                            id,
+                            direction,
+                          ),
+                        }),
+                      });
+                    }}
+                  >
+                    <SettingsRow
+                      disabled={!ready}
+                      icon={
+                        slot === "secondary"
+                          ? "ellipsis"
+                          : direction === "left"
+                            ? "arrow.left"
+                            : "arrow.right"
+                      }
+                      label={title}
+                      valuePosition="trailing"
+                      value={swipeLabels[value]}
+                    />
+                  </Menu>
+                );
+              })}
+              {!isDefault ? (
+                <Button
+                  label={direction === "left" ? gt`Reset left swipe` : gt`Reset right swipe`}
+                  tone="text"
+                  fullWidth
+                  onPress={() =>
+                    void save({
+                      transform: (current) => ({
+                        threadSwipes: resetThreadSwipe(
+                          current.threadSwipes ?? DEFAULT_THREAD_SWIPES,
+                          direction,
+                        ),
+                      }),
+                    })
+                  }
+                />
+              ) : null}
+            </SettingsSection>
+          );
+        })}
       </ScreenScrollView>
       {formToken?.form ? (
         <ItemFormSheet

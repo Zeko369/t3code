@@ -353,6 +353,9 @@ function settingsSections(input: {
           terms: [
             msg("Swipe actions"),
             msg("Full swipe"),
+            msg("Swipe left"),
+            msg("Swipe right"),
+            msg("Mark read or unread"),
             msg({ context: "settings search keyword" })`thread list`,
             msg({ context: "settings search keyword" })`customize`,
             msg({ context: "settings search keyword" })`layout`,
