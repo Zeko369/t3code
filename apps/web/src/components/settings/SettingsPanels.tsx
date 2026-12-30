@@ -16,6 +16,7 @@ import { CheckIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { RexOpenMode } from "@t3tools/contracts/editor";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
 import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
@@ -94,6 +95,7 @@ import {
   RESET_THREAD_DETAILS_ITEMS,
 } from "../chat/threadDetailsItems";
 import { isMacPlatform } from "../../lib/utils";
+import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
 import {
   useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
@@ -151,6 +153,12 @@ const RESPONSE_STREAMING_MODE_LABELS: Record<ResponseStreamingMode, string> = {
   turn: msg("Wait for the full response"),
   paragraph: msg("Show finished paragraphs"),
 };
+
+const REX_OPEN_MODE_LABELS = {
+  "new-session": msg("New session"),
+  "new-tab": msg("New tab in last session"),
+} satisfies Record<RexOpenMode, string>;
+const isRexOpenMode = Schema.is(RexOpenMode);
 
 const RESPONSE_STREAMING_MODE_DESCRIPTIONS: Record<ResponseStreamingMode, string> = {
   turn: msg("Text appears once the agent finishes its turn."),
@@ -665,6 +673,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.confirmTerminalClose !== DEFAULT_UNIFIED_SETTINGS.confirmTerminalClose
       ? [gt`Terminal close confirmation`]
       : []),
+    ...(settings.rexOpenMode !== DEFAULT_UNIFIED_SETTINGS.rexOpenMode ? [gt`Open in Rex`] : []),
     ...(settings.confirmThreadDelete !== DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete
       ? [gt`Delete confirmation`]
       : []),
@@ -790,6 +799,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       ghqCloneLayout: DEFAULT_UNIFIED_SETTINGS.ghqCloneLayout,
       confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
       confirmTerminalClose: DEFAULT_UNIFIED_SETTINGS.confirmTerminalClose,
+      rexOpenMode: DEFAULT_UNIFIED_SETTINGS.rexOpenMode,
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
       confirmThreadUnpin: DEFAULT_UNIFIED_SETTINGS.confirmThreadUnpin,
       confirmQuit: DEFAULT_UNIFIED_SETTINGS.confirmQuit,
@@ -880,6 +890,38 @@ function AutoSettleDaysInput({
         }
       }}
       aria-label={gt`Days of inactivity before auto-settle`}
+    />
+  );
+}
+
+function RexOpenModeSetting() {
+  const gt = useGT();
+  const messages = useMessages();
+  const setting = useSearchableSetting();
+  const mode = useClientSettings((settings) => settings.rexOpenMode);
+  return (
+    <SettingsRow
+      {...setting("rex-open-mode")}
+      devicePreference
+      control={
+        <Select
+          value={mode}
+          onValueChange={(value) => {
+            if (isRexOpenMode(value)) void updateClientSettings({ rexOpenMode: value });
+          }}
+        >
+          <SelectTrigger size="sm" className="w-full sm:w-56" aria-label={gt`Open in Rex`}>
+            <SelectValue>{messages(REX_OPEN_MODE_LABELS[mode])}</SelectValue>
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            {RexOpenMode.literals.map((value) => (
+              <SelectItem key={value} value={value}>
+                {messages(REX_OPEN_MODE_LABELS[value])}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+      }
     />
   );
 }
@@ -1216,6 +1258,12 @@ export function GeneralSettingsPanel() {
           />
         ) : null}
       </SettingsSection>
+
+      {isMacPlatform(navigator.platform) ? (
+        <SettingsSection {...subsection("terminal")}>
+          <RexOpenModeSetting />
+        </SettingsSection>
+      ) : null}
 
       <SettingsSection {...subsection("display")}>
         <SettingsRow

@@ -10,6 +10,7 @@ import {
   FinderIcon,
   type Icon,
   KiroIcon,
+  RexIcon,
   TraeIcon,
   VisualStudioCode,
   VisualStudioCodeInsiders,
@@ -153,6 +154,11 @@ export function editorIconOptions(platform: string): ReadonlyArray<EditorIconOpt
           : FolderClosedIcon,
       value: "file-manager",
       kind: isMacPlatform(platform) || isWindowsPlatform(platform) ? "brand" : "generic",
+    },
+    {
+      Icon: RexIcon,
+      value: "rex",
+      kind: "brand",
     },
   ];
 }

@@ -1,8 +1,14 @@
-import { EDITORS, EditorId, REMOTE_CAPABLE_EDITOR_IDS } from "@t3tools/contracts/editor";
+import {
+  EDITORS,
+  EditorId,
+  REMOTE_CAPABLE_EDITOR_IDS,
+  RexOpenMode,
+} from "@t3tools/contracts/editor";
 import {
   DesktopAppBrandingSchema,
   DesktopEnvironmentBootstrapSchema,
   DesktopMediaReadSchema,
+  DesktopSshEnvironmentTargetSchema,
   DesktopThemeSchema,
   PickedThemeFileSchema,
   PickFolderOptionsSchema,
@@ -35,6 +41,7 @@ import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopPrimaryPaste from "../../app/DesktopPrimaryPaste.ts";
 import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../../shell/DesktopShellEnvironment.ts";
+import * as RemoteRex from "../../shell/RemoteRex.ts";
 import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
 import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
@@ -554,6 +561,24 @@ export const probeRemoteEditors = DesktopIpc.makeIpcMethod({
     );
     return REMOTE_CAPABLE_EDITOR_IDS.filter((_, index) => resolved[index]);
   }),
+});
+
+export const probeRemoteRex = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.PROBE_REMOTE_REX_CHANNEL,
+  payload: DesktopSshEnvironmentTargetSchema,
+  result: Schema.Boolean,
+  handler: RemoteRex.isRemoteRexAvailable,
+});
+
+export const openRemoteRex = DesktopIpc.makeIpcMethod({
+  channel: IpcChannels.OPEN_REMOTE_REX_CHANNEL,
+  payload: Schema.Struct({
+    target: DesktopSshEnvironmentTargetSchema,
+    folder: Schema.NonEmptyString,
+    mode: RexOpenMode,
+  }),
+  result: Schema.Boolean,
+  handler: RemoteRex.openRemoteRex,
 });
 
 export const pasteAsText = DesktopIpc.makeIpcMethod({

@@ -317,6 +317,8 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   probeRemoteEditors: () => ipcRenderer.invoke(IpcChannels.PROBE_REMOTE_EDITORS_CHANNEL, undefined),
   pasteAsText: (threadPopoutName) =>
     ipcRenderer.invoke(IpcChannels.PASTE_AS_TEXT_CHANNEL, threadPopoutName),
+  probeRemoteRex: (target) => ipcRenderer.invoke(IpcChannels.PROBE_REMOTE_REX_CHANNEL, target),
+  openRemoteRex: (input) => ipcRenderer.invoke(IpcChannels.OPEN_REMOTE_REX_CHANNEL, input),
   onMenuAction: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, action: unknown) => {
       if (typeof action !== "string") return;

@@ -2,14 +2,6 @@
 
 These are reference implementations from the public fork. The active customizations on `fran` live in [features](features/). For a port, start on current `fran`, inspect the linked source and tests, then finish the feature with its own spec and commit. Avoid replaying an entire historical branch.
 
-## Open in Rex
-
-[Original implementation](https://github.com/Zeko369/t3code/commit/1ab1578dc67a28c95ab469c4deddb5dc7f577b8b) and [icon update](https://github.com/Zeko369/t3code/commit/0d5947aba0f3cfd0b7614a84f706b71bbf4d2a47) on `t3/add-open-in-rex-editor-option`.
-
-Integrate Rex with the current macOS Open in menu and editor preferences. Support local folders and SSH workspaces. Let the user choose a new session by default or a tab in the last compatible session. For a remote folder, require one matching saved Rex host by alias or hostname. If another host is active, open a fresh session on the intended host. Keep paths and host labels as separate arguments. Respect existing desktop permissions.
-
-Verify menu availability with Rex missing, ambiguous and unique hosts, paths with spaces, a mismatched active host, denied macOS Automation access and normal local and SSH launches. Check the current editor contracts, remote picker, IPC and translations together.
-
 ## Preserve list numbers in user messages
 
 [Original implementation and examples](https://github.com/Zeko369/t3code/commit/4be235789e1ffe69d577d537fa0b3b33fddf3241) on `t3/preserve-composer-list-numbers`.

@@ -9,22 +9,27 @@ import {
   type EditorId,
   type RemoteOpenTarget,
 } from "@t3tools/contracts/editor";
+import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts/ipc";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import { useAtomValue } from "@effect/atom-react";
 
 import { browserClientOs, type BrowserIdentity } from "~/connection/clientMetadata";
+import { toastManager } from "~/components/ui/toast";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isLoopbackHostname } from "~/environments/primary/target";
+import { getClientSettings } from "~/hooks/useSettings";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { environmentPresentations } from "~/state/presentation";
 import { hostEnvironmentIdAtom } from "~/state/primaryEnvironment";
+import { getMessages, msg } from "gt-react";
 
 export interface RemoteOpenHost {
   readonly kind: "ssh-alias" | RemoteOpenTarget["kind"];
   readonly host: string;
   readonly username?: string;
+  readonly sshTarget?: DesktopSshEnvironmentTarget;
 }
 
 export type RemoteOpenState =
@@ -101,6 +106,7 @@ export function resolveRemoteOpenState(input: {
       host: {
         kind: "ssh-alias",
         host,
+        sshTarget,
         ...(username === null ? {} : { username }),
       },
     };
@@ -118,7 +124,10 @@ function remoteOpenStatesEqual(previous: RemoteOpenState, next: RemoteOpenState)
   return (
     previous.host.kind === next.host.kind &&
     previous.host.host === next.host.host &&
-    previous.host.username === next.host.username
+    previous.host.username === next.host.username &&
+    previous.host.sshTarget?.hostname === next.host.sshTarget?.hostname &&
+    previous.host.sshTarget?.port === next.host.sshTarget?.port &&
+    previous.host.sshTarget?.alias === next.host.sshTarget?.alias
   );
 }
 
@@ -182,8 +191,47 @@ const remoteCapableEditorsAtom = Atom.make((get): ReadonlyArray<EditorId> => {
   return remoteFallbackEditors(navigator);
 }).pipe(Atom.keepAlive, Atom.withLabel("remote-capable-editors"));
 
-export function useRemoteCapableEditors(): ReadonlyArray<EditorId> {
-  return useAtomValue(remoteCapableEditorsAtom);
+const noRemoteRexAtom = Atom.make(false);
+const remoteRexAtom = Atom.family((target: DesktopSshEnvironmentTarget) =>
+  Atom.make((get) => {
+    const bridge = window.desktopBridge;
+    if (bridge?.openRemoteRex !== undefined) {
+      bridge.probeRemoteRex?.(target).then(
+        (available) => get.setSelf(available),
+        () => undefined,
+      );
+    }
+    return false;
+  }),
+);
+
+export function useRemoteCapableEditors(host?: RemoteOpenHost): ReadonlyArray<EditorId> {
+  const editors = useAtomValue(remoteCapableEditorsAtom);
+  const hasRex = useAtomValue(host?.sshTarget ? remoteRexAtom(host.sshTarget) : noRemoteRexAtom);
+  return hasRex ? [...editors, "rex"] : editors;
+}
+
+export async function openRemoteRexFolder(host: RemoteOpenHost, folder: string): Promise<boolean> {
+  if (host.sshTarget === undefined) return false;
+  try {
+    if (
+      await window.desktopBridge?.openRemoteRex?.({
+        target: host.sshTarget,
+        folder,
+        mode: getClientSettings().rexOpenMode,
+      })
+    )
+      return true;
+  } catch {
+    // The app may have disconnected or macOS denied the Apple event.
+  }
+  const m = await getMessages();
+  toastManager.add({
+    type: "error",
+    title: m(msg`Could not open in ${{ editor: "Rex" }}`),
+    description: folder,
+  });
+  return false;
 }
 
 /** Resolves false when the desktop refuses the URL, including unsupported editor schemes. */

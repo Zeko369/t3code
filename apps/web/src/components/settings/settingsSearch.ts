@@ -1165,6 +1165,13 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("ask before thread chat history")],
   },
   {
+    id: "rex-open-mode",
+    title: msg("Open in Rex"),
+    to: "/settings/general",
+    macOnly: true,
+    searchTerms: [msg("New session"), msg("New tab in last session")],
+  },
+  {
     id: "terminal-close-confirmation",
     title: msg("Terminal close confirmation"),
     to: "/settings/general",
@@ -1868,6 +1875,7 @@ const SETTINGS_SUBSECTIONS = {
       "quit-confirmation",
     ],
   },
+  terminal: { title: msg("Terminal"), rows: ["rex-open-mode"] },
   display: { title: msg("Display"), rows: ["usage-limits-show-used", "language", "time-format"] },
   composer: {
     title: msg("Composer"),

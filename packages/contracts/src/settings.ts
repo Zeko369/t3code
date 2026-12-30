@@ -1,3 +1,4 @@
+import { DEFAULT_REX_OPEN_MODE, RexOpenMode } from "./editor.ts";
 import { ReadAloudPreference } from "./readAloud.ts";
 import { EasDeviceHostConfigs, SimlockDeviceHostConfigs, SshDeviceHostConfigs } from "./device.ts";
 import {
@@ -463,6 +464,7 @@ const SavedTelemetryTier = Schema.Unknown.pipe(
 );
 
 export const ClientSettingsSchema = Schema.Struct({
+  rexOpenMode: RexOpenMode.pipe(Schema.withDecodingDefault(Effect.succeed(DEFAULT_REX_OPEN_MODE))),
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
   ),

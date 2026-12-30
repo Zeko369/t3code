@@ -3,6 +3,7 @@ import { buildRemoteOpenUrl, type EditorId } from "@t3tools/contracts/editor";
 import type { ResolvedKeybindingsConfig } from "@t3tools/contracts/keybindings";
 import { useMessages, msg } from "gt-react";
 import { useEffect } from "react";
+import { getClientSettings } from "~/hooks/useSettings";
 
 import { usePreferredEditor } from "../../editorPreferences";
 import { editorLabelForPlatform } from "../../editorLabels";
@@ -10,7 +11,12 @@ import { isOpenFavoriteEditorShortcut } from "../../keybindings";
 
 import { announce } from "../../lib/announce";
 import { useOwnerWindow } from "../../lib/ownerWindow";
-import { openRemoteEditorUrl, useRemoteCapableEditors, useRemoteOpenState } from "../../remoteOpen";
+import {
+  openRemoteEditorUrl,
+  openRemoteRexFolder,
+  useRemoteCapableEditors,
+  useRemoteOpenState,
+} from "../../remoteOpen";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { shellEnvironment } from "../../state/shell";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -58,7 +64,9 @@ export function useOpenFavoriteEditorShortcut({
   const m = useMessages();
   const openInEditorMutation = useAtomCommand(shellEnvironment.openInEditor, "open in editor");
   const remote = useRemoteOpenState(environmentId);
-  const remoteCapableEditors = useRemoteCapableEditors();
+  const remoteCapableEditors = useRemoteCapableEditors(
+    remote.mode === "remote-links" ? remote.host : undefined,
+  );
   // Matches the picker: remote editors run on the viewing machine.
   const [preferredEditor] = usePreferredEditor(
     remote.mode === "local-exec" ? availableEditors : remoteCapableEditors,
@@ -86,8 +94,13 @@ export function useOpenFavoriteEditorShortcut({
           ...remote.host,
           absolutePath: openInCwd,
         });
-        if (url === undefined) return;
-        void openRemoteEditorUrl(url).then((opened) => {
+        const request =
+          preferredEditor === "rex"
+            ? openRemoteRexFolder(remote.host, openInCwd)
+            : url === undefined
+              ? null
+              : openRemoteEditorUrl(url);
+        void request?.then((opened) => {
           if (opened) announce(m(msg`Opened in ${{ editor: label }}`));
         });
         return;
@@ -98,6 +111,7 @@ export function useOpenFavoriteEditorShortcut({
           cwd: openInCwd,
           editor: preferredEditor,
           position: {},
+          ...(preferredEditor === "rex" ? { rexOpenMode: getClientSettings().rexOpenMode } : {}),
         },
       }).then((result) => {
         if (result._tag === "Success") announce(m(msg`Opened in ${{ editor: label }}`));
