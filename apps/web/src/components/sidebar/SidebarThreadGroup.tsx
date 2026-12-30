@@ -49,6 +49,7 @@ import { ThreadGroupIcon } from "../ProjectFavicon";
 import {
   animateSidebarLayoutChanges,
   resolveThreadLastVisitedAt,
+  sidebarShelfRowId,
   type SidebarSection,
 } from "../Sidebar.logic";
 import {
@@ -377,9 +378,7 @@ export function SidebarThreadGroup(props: {
       <button
         type="button"
         data-sidebar-row={id}
-        data-sidebar-parent={
-          section === "active" || section === "pinned" ? undefined : `shelf:${section}`
-        }
+        data-sidebar-parent={sidebarShelfRowId(section)}
         aria-expanded={!collapsed}
         onClick={props.onToggle}
         className={cn(

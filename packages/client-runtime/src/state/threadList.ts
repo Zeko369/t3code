@@ -362,7 +362,7 @@ function pushToSection<T>(
   }
 }
 
-function routeThreadOnly<T extends Pick<EnvironmentThreadShell, "environmentId" | "id">>(
+export function routeThreadOnly<T extends Pick<EnvironmentThreadShell, "environmentId" | "id">>(
   threads: readonly T[],
   routeThreadKey: string | null,
 ): readonly T[] {

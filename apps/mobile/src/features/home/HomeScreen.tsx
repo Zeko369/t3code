@@ -105,6 +105,7 @@ import {
   ThreadListSettledShelfHeader,
   ThreadListShowMoreRow,
   ThreadListSnoozedShelfHeader,
+  ThreadListOpenShelfHeader,
   ThreadListWorkingShelfHeader,
 } from "../threads/thread-list-items";
 import { useThreadRowProviderInstanceResolver } from "../threads/thread-provider-instance";
@@ -481,6 +482,8 @@ export function HomeScreen(props: HomeScreenProps) {
     snoozedShelfExpanded,
     workingShelfEnabled,
     workingShelfExpanded,
+    pinnedShelfExpanded,
+    activeShelfExpanded,
     boringSidebarEnabled,
     collapsedProjectFolderKeys,
     toggledGroupKeys,
@@ -488,6 +491,8 @@ export function HomeScreen(props: HomeScreenProps) {
     toggleSettledShelf,
     toggleSnoozedShelf,
     toggleWorkingShelf,
+    togglePinnedShelf,
+    toggleActiveShelf,
     toggleProjectFolder,
   } = useThreadListShelfPreferences();
   const [readListedThreadGroups] = useState(createListedThreadGroupsCache);
@@ -574,6 +579,8 @@ export function HomeScreen(props: HomeScreenProps) {
     shelfPreferencesLoaded,
     workingShelfEnabled,
     workingShelfExpanded,
+    pinnedShelfExpanded,
+    activeShelfExpanded,
     projectFolders,
     snoozedShelfExpanded,
     settledShelfExpanded,
@@ -788,6 +795,19 @@ export function HomeScreen(props: HomeScreenProps) {
         onToggleShowAll: toggleProjectFolderShowAll,
         pane: sidebarSurface ? "sidebar" : "screen",
       });
+    }
+    if (item.type === "list-open-shelf") {
+      return (
+        <ThreadListOpenShelfHeader
+          kind={item.section}
+          count={item.count}
+          disabled={item.disabled}
+          dot={item.dot}
+          expanded={item.expanded}
+          onToggle={item.section === "pinned" ? togglePinnedShelf : toggleActiveShelf}
+          pane={sidebarSurface ? "sidebar" : "screen"}
+        />
+      );
     }
     if (item.type === "list-working-shelf") {
       return (

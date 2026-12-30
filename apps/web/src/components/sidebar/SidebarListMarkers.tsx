@@ -2,12 +2,16 @@ import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useLayoutEffect } from "react";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
   sidebarMarkerId,
+  sidebarShelfRowId,
   type SidebarListMarker,
+  type SidebarSection,
 } from "../Sidebar.logic";
+import { SidebarHiddenThreadsDot } from "./SidebarProjectFolderHeader";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
 function SortableSidebarMarker(props: {
@@ -77,6 +81,7 @@ export function SidebarSectionPlaceholder(props: {
   );
 }
 
+/** Labels Pinned or Active during a drag while the section has no threads, so no header. */
 export function SidebarDragBoundary(props: {
   marker: "pinned-header" | "pinned-divider";
   label: string;
@@ -112,35 +117,52 @@ export function SidebarDragBoundary(props: {
   );
 }
 
+const SECTION_BY_HEADER = {
+  "pinned-header": "pinned",
+  "pinned-divider": "active",
+  "working-header": "working",
+  "snoozed-header": "snoozed",
+  "settled-header": "settled",
+} as const satisfies Partial<Record<SidebarListMarker, SidebarSection>>;
+
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker: keyof typeof SECTION_BY_HEADER;
   label: string;
   /** A muted trailing count. */
   count: number;
+  /** The threads the closed section hides, for the header to show their status. */
+  hiddenThreads?: readonly EnvironmentThreadShell[];
   className?: string;
   dragging?: boolean;
   isDropTarget?: boolean;
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
-  const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+  const shelf = SECTION_BY_HEADER[props.marker];
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn(
+        "relative mx-0.5 h-8",
+        // The drag layout counts these two without the list's 1px gap, like SidebarDragBoundary.
+        (shelf === "pinned" || shelf === "active") && "-mb-px",
+        props.className,
+      )}
     >
       <CollapsibleSectionHeader
-        data-sidebar-row={props.count > 0 ? `shelf:${shelf}` : undefined}
+        data-sidebar-row={props.count > 0 ? sidebarShelfRowId(shelf) : undefined}
         onClick={props.count > 0 ? props.toggle.onToggle : undefined}
         expanded={props.count > 0 ? props.toggle.expanded : undefined}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        accessory={
+          <>
+            {props.hiddenThreads?.length ? (
+              <SidebarHiddenThreadsDot threads={props.hiddenThreads} />
+            ) : null}
+            <span className="font-normal tabular-nums">{props.count}</span>
+          </>
+        }
       >
         {props.label}
       </CollapsibleSectionHeader>

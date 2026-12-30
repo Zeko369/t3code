@@ -210,7 +210,7 @@ import {
 import { useBottomInset, useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
-type ShelfKind = "working" | "snoozed" | "settled";
+type ShelfKind = "pinned" | "active" | "working" | "snoozed" | "settled";
 
 const SELECTION_DISMISS_COMMANDS: ReadonlyArray<HardwareKeyboardCommand> = [
   "back",
@@ -254,6 +254,7 @@ type Rows = {
   shelf: {
     readonly kind: ShelfKind;
     readonly count: number;
+    readonly dot: ProjectFolderDot | null;
     readonly expanded: boolean;
     readonly onToggle: () => void;
     readonly sidebarPane: boolean;
@@ -270,6 +271,8 @@ type Rows = {
 const LIST_END_GAP = 16;
 
 const SHELF_PREFERENCE = {
+  pinned: "threadListPinnedShelfExpanded",
+  active: "threadListActiveShelfExpanded",
   working: "threadListWorkingShelfExpanded",
   snoozed: "threadListSnoozedShelfExpanded",
   settled: "threadListSettledShelfExpanded",
@@ -302,6 +305,7 @@ const chatRenderers: ListRenderers<Rows> = {
     <ShelfHeader
       kind={item.data.kind}
       count={item.data.count}
+      dot={item.data.dot}
       expanded={item.data.expanded}
       onToggle={item.data.onToggle}
       sidebarPane={item.data.sidebarPane}
@@ -439,6 +443,7 @@ const rowContent: NonNullable<ListDataSourceConfig<Rows>["isContentEqualByType"]
     left.data.sidebarPane === right.data.sidebarPane,
   shelf: (left, right) =>
     left.data.count === right.data.count &&
+    left.data.dot === right.data.dot &&
     left.data.expanded === right.data.expanded &&
     left.data.sidebarPane === right.data.sidebarPane,
   showMore: (left, right) =>
@@ -974,6 +979,8 @@ function ChatsContent() {
     layoutTime,
   ]);
   const {
+    threadListPinnedShelfExpanded: pinnedShelfExpanded,
+    threadListActiveShelfExpanded: activeShelfExpanded,
     threadListWorkingShelfExpanded: workingShelfExpanded,
     threadListSnoozedShelfExpanded: snoozedShelfExpanded,
     threadListSettledShelfExpanded: settledShelfExpanded,
@@ -1030,6 +1037,8 @@ function ChatsContent() {
           : { environmentLabelById: searchEnvironmentLabelById }),
         settledLimit: settledVisibleCount,
         now: layoutTime,
+        pinnedShelfExpanded,
+        activeShelfExpanded,
         workingShelfEnabled,
         workingShelfExpanded,
         projectFolders,
@@ -1054,6 +1063,8 @@ function ChatsContent() {
       selectedThreadKey,
       settledVisibleCount,
       layoutTime,
+      pinnedShelfExpanded,
+      activeShelfExpanded,
       workingShelfEnabled,
       workingShelfExpanded,
       projectFolders,
@@ -1090,6 +1101,7 @@ function ChatsContent() {
         items: layout.items,
         pendingTasks,
         projectFolders: layout.projectFolders,
+        openShelves: layout.openShelves,
         workingCount: layout.workingCount,
         workingShelfExpanded,
         workingShelfHeaderIndex: layout.workingShelfHeaderIndex,
@@ -1619,17 +1631,20 @@ function ChatsContent() {
         });
       } else {
         const kind: ShelfKind =
-          entry.type === "list-working-shelf"
-            ? "working"
-            : entry.type === "list-snoozed-shelf"
-              ? "snoozed"
-              : "settled";
+          entry.type === "list-open-shelf"
+            ? entry.section
+            : entry.type === "list-working-shelf"
+              ? "working"
+              : entry.type === "list-snoozed-shelf"
+                ? "snoozed"
+                : "settled";
         listRows.push({
           type: "shelf",
           key: entry.key,
           data: {
             kind,
             count: entry.count,
+            dot: entry.type === "list-open-shelf" ? entry.dot : null,
             expanded: entry.expanded,
             onToggle: () => toggleShelf(kind),
             sidebarPane: inSidebar,
@@ -1657,7 +1672,9 @@ function ChatsContent() {
     }
     const next: ListItem<Rows>[] = [...chips, ...listRows];
     if (gap > 0) {
-      const firstShelf = next.findIndex((row) => row.type === "shelf");
+      const firstShelf = next.findIndex(
+        (row) => row.type === "shelf" && row.data.kind !== "pinned" && row.data.kind !== "active",
+      );
       if (firstShelf >= 0) {
         next.splice(firstShelf, 0, { type: "shelfGap", key: "shelf-gap", height: gap, data: null });
       }

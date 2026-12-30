@@ -485,13 +485,49 @@ type ThreadListShelfHeaderProps = {
   readonly count: number;
   readonly disabled?: boolean;
   readonly expanded: boolean;
+  /** The most urgent state among the threads a closed shelf hides. */
+  readonly dot?: ProjectFolderDot | null;
   readonly onToggle: () => void;
   readonly pane?: "screen" | "sidebar";
 };
 
 const TRIAGE_MENU_ACTION_IDS = new Set(["select", "settle", "snooze", "unsettle", "unsnooze"]);
 
+/** Read after a header's count, for the dot it shows. */
+const FOLDER_DOT_LABEL: Record<ProjectFolderDot, StatusLabel | undefined> = {
+  attention: STATUS_LABEL_BY_STATUS.action,
+  failed: STATUS_LABEL_BY_STATUS.failed,
+  unread: DONE_STATUS_LABEL,
+  working: STATUS_LABEL_BY_STATUS.working,
+};
+
 const SHELF_COPY = {
+  pinned: {
+    label: msg({ context: "thread list section" })`Pinned`,
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} pinned thread`,
+          other: part`${{ count }} pinned threads`,
+        },
+      )}`,
+    collapse: msg("Collapses the pinned threads."),
+    expand: msg("Expands the pinned threads."),
+  },
+  active: {
+    label: msg({ context: "thread list section" })`Active`,
+    count: ({ count }: { count: number }) =>
+      msg`${plural(
+        { count },
+        {
+          one: part`${{ count }} active thread`,
+          other: part`${{ count }} active threads`,
+        },
+      )}`,
+    collapse: msg("Collapses the active threads."),
+    expand: msg("Expands the active threads."),
+  },
   working: {
     label: msg({ context: "thread list section" })`Working`,
     count: ({ count }: { count: number }) =>
@@ -540,10 +576,14 @@ function ThreadListShelfHeader(
   const copy = SHELF_COPY[props.kind];
   const sidebarPane = props.pane === "sidebar";
   const textToneClassName = sidebarPane ? "text-drawer-foreground-muted" : "text-foreground-muted";
+  const dotLabel = props.dot ? FOLDER_DOT_LABEL[props.dot]?.label : null;
   return (
     <Pressable
       accessibilityHint={m(props.expanded ? copy.collapse : copy.expand)}
-      accessibilityLabel={m(copy.count({ count: props.count }))}
+      accessibilityLabel={[
+        m(copy.count({ count: props.count })),
+        ...(dotLabel ? [m(dotLabel)] : []),
+      ].join(", ")}
       accessibilityRole="button"
       accessibilityState={{
         disabled: props.disabled,
@@ -560,6 +600,9 @@ function ThreadListShelfHeader(
       >
         {m(copy.label)}
       </Text>
+      {props.dot ? (
+        <View className={cn("h-1.5 w-1.5 rounded-full", FOLDER_DOT_CLASS_NAME[props.dot])} />
+      ) : null}
       <Text className={cn("shrink-0 text-xs tabular-nums", textToneClassName)}>{props.count}</Text>
       <SymbolView
         name="chevron.down"
@@ -573,6 +616,12 @@ function ThreadListShelfHeader(
     </Pressable>
   );
 }
+
+export const ThreadListOpenShelfHeader = memo(function ThreadListOpenShelfHeader(
+  props: ThreadListShelfHeaderProps & { readonly kind: "pinned" | "active" },
+) {
+  return <ThreadListShelfHeader {...props} />;
+});
 
 export const ThreadListWorkingShelfHeader = memo(function ThreadListWorkingShelfHeader(
   props: ThreadListShelfHeaderProps,

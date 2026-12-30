@@ -4,6 +4,7 @@ import {
   resolveSidebarDropTarget,
   sidebarListItemId,
   sidebarMarkerId,
+  sidebarShelfRowId,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
@@ -126,7 +127,9 @@ export function createSidebarCollisionDetection(
     );
     const boundary = args.droppableContainers
       .find((container) => container.id === dividerId)
-      ?.node.current?.querySelector(".sidebar-drag-boundary-label")
+      ?.node.current?.querySelector(
+        `.sidebar-drag-boundary-label, [data-sidebar-row="${sidebarShelfRowId("active")}"]`,
+      )
       ?.getBoundingClientRect();
     let nearest: string | number | undefined;
     const liveTop = (id: string) =>

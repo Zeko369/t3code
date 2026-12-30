@@ -42,6 +42,8 @@ import {
 import { chooseCustomSnooze } from "./threadListActions.ts";
 
 const SHELF_LABELS = {
+  pinned: msg({ context: "thread list section" })`Pinned`,
+  active: msg({ context: "thread list section" })`Active`,
   working: msg({ context: "thread list section" })`Working`,
   snoozed: msg({ context: "thread list section" })`Snoozed`,
   settled: msg({ context: "thread list section" })`Settled`,
@@ -55,6 +57,8 @@ export const SHELF_MIN_HEIGHT = 32;
 export function ShelfHeader(props: {
   readonly kind: keyof typeof SHELF_LABELS;
   readonly count: number;
+  /** The most urgent state among the threads a closed shelf hides. */
+  readonly dot: ProjectFolderDot | null;
   readonly expanded: boolean;
   readonly onToggle: () => void;
   /** On the split view's drawer surface, where apps/mobile uses the drawer's own roles. */
@@ -85,6 +89,12 @@ export function ShelfHeader(props: {
       >
         {m(SHELF_LABELS[props.kind])}
       </Text>
+      {props.dot !== null ? (
+        <View
+          layout={GROUP_DOT_LAYOUT}
+          style={{ background: FOLDER_DOT_COLOR[props.dot](theme), cornerRadius: 3 }}
+        />
+      ) : null}
       <Text fontSize={13} color={color}>
         {String(props.count)}
       </Text>

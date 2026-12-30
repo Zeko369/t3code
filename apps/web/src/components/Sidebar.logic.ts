@@ -228,7 +228,7 @@ export type SidebarListItem =
       readonly section: SidebarSection;
       /** The thread group this row lists under. */
       readonly group?: string;
-      /** A member of a collapsed group. It keeps its place in the order and draws no row. */
+      /** In a collapsed group or section. It keeps its place in the order and draws no row. */
       readonly hidden?: true;
     }
   | {
@@ -240,6 +240,11 @@ export type SidebarListItem =
       readonly collapsed?: true;
     }
   | { readonly kind: "marker"; readonly marker: SidebarListMarker };
+
+/** The header row a section collapses under. */
+export function sidebarShelfRowId(section: SidebarSection): string {
+  return `shelf:${section}`;
+}
 
 export function sidebarListItemId(item: SidebarListItem): string {
   return item.kind === "marker" ? sidebarMarkerId(item.marker) : item.key;

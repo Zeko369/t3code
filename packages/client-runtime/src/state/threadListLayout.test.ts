@@ -84,6 +84,56 @@ it("swaps Snooze into full swipe without promoting the second button when snooze
 });
 
 describe("buildThreadListItems", () => {
+  it("collapses Pinned and Active on their own and marks the threads each one hides", () => {
+    // The pinned thread is running and the active one needs the user.
+    const threads = [{ ...pinned!, pinnedAt: "2026-06-01T00:00:00.000Z" }, active!, working!];
+    const rowsWith = (
+      input: Pick<
+        Parameters<typeof buildThreadListItems>[0],
+        "pinnedShelfExpanded" | "activeShelfExpanded" | "selectedThreadKey" | "projectFolders"
+      >,
+    ) => {
+      const layout = buildThreadListItems({
+        threads,
+        environmentId: null,
+        searchQuery: "",
+        now: NOW,
+        workingShelfEnabled: true,
+        isWorking: (thread) => thread.id === working!.id,
+        ...input,
+      });
+      return buildThreadListRowItems({ ...layout, pendingTasks: [] }).map((row) =>
+        row.type === "list-thread"
+          ? row.item.thread.id
+          : row.type === "list-open-shelf"
+            ? `${row.section}:${row.count}:${row.dot}`
+            : row.type,
+      );
+    };
+
+    expect(rowsWith({ activeShelfExpanded: false })).toEqual([
+      "pinned:1:null",
+      pinned!.id,
+      "active:1:attention",
+      "list-working-shelf",
+    ]);
+    // The open thread keeps its row, so the header does not speak for it.
+    expect(
+      rowsWith({
+        pinnedShelfExpanded: false,
+        activeShelfExpanded: false,
+        selectedThreadKey: `${active!.environmentId}:${active!.id}`,
+      }),
+    ).toEqual(["pinned:1:working", "active:1:null", active!.id, "list-working-shelf"]);
+    // Project folders collapse on their own, so a closed Pinned must not hide its rows there.
+    expect(
+      rowsWith({
+        pinnedShelfExpanded: false,
+        projectFolders: { groups: [], collapsedKeys: new Set(), showAllKeys: new Set() },
+      })[0],
+    ).toBe(pinned!.id);
+  });
+
   it("starts each shelf where its rows begin and keeps the open thread under a collapsed one", () => {
     const threads = [
       { ...settledOther!, settledOverride: "settled" as const },
@@ -126,7 +176,9 @@ describe("buildThreadListItems", () => {
     });
     expect(rows.map((row) => (row.type === "list-thread" ? row.item.thread.id : row.type))).toEqual(
       [
+        "list-open-shelf",
         pinned!.id,
+        "list-open-shelf",
         active!.id,
         "list-working-shelf",
         working!.id,
@@ -213,7 +265,7 @@ describe("buildThreadListItems", () => {
       name: live.name,
     });
     expect(threadGroupHeadingsEqual(heading, { ...heading, group: groupA })).toBe(false);
-    expect(rows[0]).toMatchObject({ heading: { pullRequestCount: 2 } });
+    expect(rows[1]).toMatchObject({ heading: { pullRequestCount: 2 } });
     // Active groupA is toggled collapsed (no selected thread -> 0 rows under its heading).
     // Snoozed groupB starts collapsed, keeping only the selected thread with groupEnd/groupActive.
     expect(
@@ -225,6 +277,7 @@ describe("buildThreadListItems", () => {
             : row.type,
       ),
     ).toEqual([
+      "list-open-shelf",
       "group:active:group-a:true:false",
       `${pinned!.id}:end=false:active=false:wake=false:div=false`,
       "list-snoozed-shelf",

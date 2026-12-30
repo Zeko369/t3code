@@ -45,6 +45,12 @@ If a turn fails because its workspace folder is missing, T3 pauses sending and s
 - **Undo** (web/desktop): Unpinning, settling, snoozing, archiving, or discarding a draft shows a 5-second **Undo** toast (`mod+z`).
 - **Titles**: Choose **Regenerate title** from a thread's menu, or customize title style in **Settings → Threads → Text generation → Thread title instructions** (global or per-project).
 
+### Collapsing sections
+
+Click or tap the **Pinned**, **Active**, **Working**, **Snoozed**, or **Settled** heading to collapse or expand that section. The thread you have open stays visible, and unsent drafts and tasks stay above the headings. Each device remembers which sections you collapsed.
+
+Pinned threads stay in **Pinned** while they run. When you collapse **Pinned** or **Active**, a dot beside the count shows if a thread in it needs you, failed, is working, or has finished since you last opened it.
+
 ### Working section (beta)
 
 Enabled by default (**Settings → General → Working section**, per device). Unpinned threads that are actively running—or waiting on subagents, watched PRs, or monitors—collapse into a **Working** section below Active, and return to the top of Active when they finish, fail, or need input. Threads in a group (beta) stay with their group in Active or Pinned.
