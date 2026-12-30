@@ -238,7 +238,7 @@ export function resolveThreadListSwipeActions(input: {
   };
 }
 
-export const THREAD_SWIPE_ACTIONS = [
+const THREAD_SWIPE_ACTIONS = [
   "settle",
   "pin",
   "copy-thread",
